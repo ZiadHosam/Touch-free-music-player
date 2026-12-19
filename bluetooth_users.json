@@ -493,5 +493,20 @@
                 "samples_count": 2
             }
         ]
+    },
+    {
+        "scan_time": "2026-12-20T00:37:17.184657+02:00",
+        "nearest_user": null,
+        "detected_users": []
+    },
+    {
+        "scan_time": "2026-12-20T00:40:30.821229+02:00",
+        "nearest_user": null,
+        "detected_users": []
+    },
+    {
+        "scan_time": "2026-12-20T01:40:42.870172+02:00",
+        "nearest_user": null,
+        "detected_users": []
     }
 ]

@@ -73,6 +73,12 @@ select{background:var(--c);border:1px solid var(--l);border-radius:8px;padding:6
 #demo h3{font-size:14px;margin:10px 0 6px}#demo button{background:var(--soft);color:var(--ink);padding:7px 10px;border-radius:8px;margin:3px 3px 3px 0;font-size:12px;border:1px solid var(--ln)}
 #demo p{color:var(--mut);margin:6px 0;line-height:1.4}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.login-ico{width:88px;height:88px;border-radius:50%;background:var(--soft);display:grid;place-items:center;font-size:40px;margin:0 auto 14px}
+.face-live{display:none;width:100%;max-width:320px;aspect-ratio:4/3;object-fit:cover;transform:scaleX(-1);border-radius:16px;border:2px solid var(--grn);margin:12px auto}
+.face-live.show{display:block}
+.login-status{min-height:20px;color:var(--mut);font-size:13px;text-align:center;margin:10px 0}
+.login-name{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--ln);background:var(--c);color:var(--ink);margin:6px 0 10px}
+.acct{border-left:4px solid var(--grn);padding-left:12px}
 </style></head><body>
 <div id="phone"></div>
 <div id="welcomePopup" class="welcome-popup" role="status"><h2 id="welcomeMessage">Hello!</h2><p>Welcome to Touchless Media Controller</p></div>
@@ -91,18 +97,43 @@ select{background:var(--c);border:1px solid var(--l);border-radius:8px;padding:6
 /* ===== Protocol (JSON over WebSocket), default ws://localhost:8765 =====
  backend -> UI: {type:"gesture", id:"play|next|prev|volup|voldown", score:0-1, t:<ms epoch when detected>}
                 {type:"landmarks", points:[[x,y]x21] (0-1), trail?:[[x,y]...]}   {type:"nohand"}
-                {type:"user", id:"AA:BB..", name:"David", context?:"focus|workout|chill"}   {type:"context", value:"chill"}
- UI -> backend: {type:"action", id, track, volume} | {type:"user", id, name} | {type:"settings", sensitivity, handTracking, performance, wake} */
+                {type:"user", id, name, method:"face|bluetooth", context?:"focus|workout|chill", checkpoint}   {type:"context", value:"chill"}
+ UI -> backend: {type:"action", id, track, volume} | {type:"user", id, name} | {type:"settings", sensitivity, handTracking, performance, wake}
+                 {type:"face_enroll", name, image} | {type:"face_login", image} | {type:"bluetooth_scan"}
+                 {type:"checkpoint_save", user_id, checkpoint} | {type:"checkpoint_request", user_id} | {type:"logout"}
+ backend -> UI: {type:"login_result", ok, id, name, method} | {type:"auth_failed", method, message}
+                {type:"checkpoint_saved", user_id, ok} | {type:"checkpoint", user_id, checkpoint} | {type:"logout"} */
 const $=s=>document.querySelector(s);
 const G=[['play','Play / Pause','Circle','◯',' '],['next','Next song','Swipe right','➡','ArrowRight'],['prev','Previous song','Swipe left','⬅','ArrowLeft'],['volup','Volume up','Swipe up','⬆','ArrowUp'],['voldown','Volume down','Swipe down','⬇','ArrowDown']];
 const SV=[['YouTube','▶','#ff0033'],['Spotify','≡','#1db954'],['Netflix','N','#e50914'],['Apple Music','♪','#fa4b6a'],['Other / System media','♫','#6b7587']];
 const LIB={focus:[['Weightless','Marconi Union','🌙','#1f3a5f'],['Experience','Ludovico Einaudi','🎹','#3b2f5e']],
  workout:[['Blinding Lights','The Weeknd','🔥','#8a1c1c'],['Stronger','Kanye West','⚡','#7a5a10']],
  chill:[['Sunset Lover','Petit Biscuit','🌅','#a0522d'],['Instant Crush','Daft Punk','🎧','#24506b']]};
-const S={setup:true,svc:null,ctx:'workout',i:0,play:true,pos:64,vol:68,sens:50,track:true,sound:true,perf:false,cam:false,user:null,hist:[['play','Today, 9:41 AM'],['next','Today, 9:40 AM'],['volup','Today, 9:39 AM'],['prev','Today, 9:38 AM'],['voldown','Today, 9:37 AM'],['play','Today, 9:32 AM']]};
-const save=()=>{};
+const S={setup:true,svc:null,ctx:'workout',i:0,play:true,pos:64,vol:68,sens:50,track:true,sound:true,perf:false,cam:false,user:null,userName:null,method:null,hist:[['play','Today, 9:41 AM'],['next','Today, 9:40 AM'],['volup','Today, 9:39 AM'],['prev','Today, 9:38 AM'],['voldown','Today, 9:37 AM'],['play','Today, 9:32 AM']]};
 const trk=()=>LIB[S.ctx][S.i%2],gx=id=>G.find(g=>g[0]===id);
-let route='splash',stream=null,ws=null;
+let route='splash',stream=null,ws=null,faceStream=null,faceTimer=0;
+
+/* ---- per-user checkpoint ---- */
+function snapshot(){return {service:S.svc,context:S.ctx,track_index:S.i,position:S.pos,volume:S.vol,playing:S.play,sensitivity:S.sens,hand_tracking:S.track,sound:S.sound,performance:S.perf,history:S.hist}}
+function saveCheckpoint(){if(!S.user||!ws||ws.readyState!==1)return;clearTimeout(faceTimer);faceTimer=setTimeout(()=>bridge.send({type:'checkpoint_save',user_id:S.user,checkpoint:snapshot()}),250)}
+function applyCheckpoint(c){if(!c||typeof c!=='object')return;
+ if(c.context&&LIB[c.context])S.ctx=c.context;
+ if(Number.isInteger(c.track_index))S.i=c.track_index;
+ if(Number.isFinite(c.position))S.pos=c.position;
+ if(Number.isFinite(c.volume))S.vol=Math.max(0,Math.min(100,c.volume));
+ if(typeof c.playing==='boolean')S.play=c.playing;
+ if(Number.isFinite(c.sensitivity))S.sens=c.sensitivity;
+ if(typeof c.hand_tracking==='boolean')S.track=c.hand_tracking;
+ if(typeof c.sound==='boolean')S.sound=c.sound;
+ if(typeof c.performance==='boolean')S.perf=c.performance;
+ if(typeof c.service==='string'||c.service===null)S.svc=c.service;
+ if(Array.isArray(c.history)&&c.history.length)S.hist=c.history;
+ render()}
+function applyUser(m){const fresh=S.user!==m.id;S.user=m.id;S.userName=m.name||m.id;S.method=m.method||S.method;
+ if(m.checkpoint)applyCheckpoint(m.checkpoint);else if(m.context)setCtx(m.context);
+ if(fresh){showWelcome(S.userName);if(route==='login')go('home')}
+ render()}
+function logout(){bridge.send({type:'logout',user_id:S.user});saveCheckpoint();S.user=null;S.userName=null;S.method=null;showWelcome('Goodbye');go('login')}
 
 /* ---- welcome popup ---- */
 function showWelcome(name){const popup=document.getElementById("welcomePopup");const message=document.getElementById("welcomeMessage");message.textContent="Hello, "+name+"!";message.style.fontSize = "32px";popup.classList.add("show");setTimeout(()=>{popup.classList.remove("show")},5000)}
@@ -112,14 +143,33 @@ const bridge={send(o){if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))},
   ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch{return}
    if(m.type==='gesture')act(m.id);else if(m.type==='context')setCtx(m.value);
    else if(m.type==='nohand')go('error');
-   else if(m.type==='user'){
-    S.user=m.id;
-
-    showWelcome(m.name);
-
-    if(m.context)setCtx(m.context);
-   }}}};
-function setCtx(c){if(LIB[c]){S.ctx=c;S.i=0;S.pos=0;render()}}
+   else if(m.type==='user')applyUser(m);
+    else if(m.type==='login_result'){if(m.ok)setLoginStatus(m.message||'Login successful.');else setLoginStatus(m.message||'Login failed.')}
+    else if(m.type==='auth_failed'){setLoginStatus(m.message||'Login failed.');S.scanning=false;render()}
+    else if(m.type==='scan_started')setLoginStatus('Scanning for your phone...');
+    else if(m.type==='checkpoint')applyCheckpoint(m.checkpoint);
+    else if(m.type==='logout'){S.user=null;S.userName=null;S.method=null;render()}}}};
+function setCtx(c){if(LIB[c]){S.ctx=c;S.i=0;S.pos=0;render();saveCheckpoint()}}
+function setLoginStatus(text){const el=$('#loginStatus');if(el)el.textContent=text||''}
+async function startFace(enroll){
+ if(!ws||ws.readyState!==1){setLoginStatus('Connect to the WebSocket server first (Dev panel → Connect).');return}
+ setLoginStatus(enroll?'Look at the camera, then capture to register your face.':'Look at the camera, then capture to log in.');
+ try{faceStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'}});
+  const v=$('#faceVideo');if(v){v.srcObject=faceStream;v.classList.add('show');v.dataset.enroll=enroll?'1':'';await v.play()}
+  $('#faceActions').style.display='flex';$('#faceName').style.display=enroll?'block':'none'}
+ catch(e){setLoginStatus('Camera unavailable: '+e.message)}
+}
+function stopFace(){if(faceStream)faceStream.getTracks().forEach(t=>t.stop());faceStream=null;const v=$('#faceVideo');if(v){v.srcObject=null;v.classList.remove('show')};const a=$('#faceActions');if(a)a.style.display='none'}
+function captureFace(){
+ const v=$('#faceVideo');if(!v||!v.videoWidth){setLoginStatus('Camera is still starting. Try again.');return}
+ const canvas=document.createElement('canvas');canvas.width=640;canvas.height=480;
+ canvas.getContext('2d').drawImage(v,0,0,640,480);
+ const image=canvas.toDataURL('image/jpeg',0.85);
+ const enroll=!!v.dataset.enroll;
+ setLoginStatus(enroll?'Registering face...':'Checking face...');
+ bridge.send(enroll?{type:'face_enroll',name:$('#faceName').value.trim()||'New user',image}:{type:'face_login',image});
+ stopFace();
+}
 function act(id){const g=gx(id);if(!g)return;
  if(id==='play')S.play=!S.play;
  if(id==='next'){S.i++;S.pos=0}
@@ -127,7 +177,7 @@ function act(id){const g=gx(id);if(!g)return;
  if(id==='volup')S.vol=Math.min(100,S.vol+10);
  if(id==='voldown')S.vol=Math.max(0,S.vol-10);
  S.hist.unshift([id,'Today, '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})]);
- bridge.send({type:'action',id,track:trk()[0],volume:S.vol});
+ bridge.send({type:'action',id,track:trk()[0],volume:S.vol});saveCheckpoint();
  render();
  if(S.sound)beep();
  const f=document.createElement('div');f.className='fb';
@@ -138,8 +188,11 @@ async function getStream(){if(stream)return true;try{stream=await navigator.medi
 function stopStream(){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null}
 async function camToggle(){if(S.cam){S.cam=false;stopStream()}else if(await getStream())S.cam=true;else alert('Camera unavailable or permission denied.');
  const o=$('#camOverlay'),v=o.querySelector('video');o.classList.toggle('show',S.cam);v.srcObject=S.cam?stream:null;render()}
-async function bt(){try{const d=await navigator.bluetooth.requestDevice({acceptAllDevices:true});S.user=d.name||d.id;bridge.send({type:'user',id:S.user});render()}
- catch(e){alert('Bluetooth unavailable or cancelled ('+e.message+'). Web Bluetooth needs Chrome/Edge on https or localhost.')}}
+async function bt(){
+ if(ws&&ws.readyState===1){setLoginStatus('Scanning for your phone (about 10 seconds)...');S.scanning=true;render();bridge.send({type:'bluetooth_scan'});setTimeout(()=>{S.scanning=false;render()},11000);return}
+ try{const d=await navigator.bluetooth.requestDevice({acceptAllDevices:true});applyUser({id:d.name||d.id,name:d.name||d.id,method:'bluetooth'})}
+ catch(e){setLoginStatus('Bluetooth unavailable: '+e.message)}
+}
 /* ---- templates ---- */
 const scr=(cls,body,tab,wide)=>`<div class="shell dark">${tab?tabs(tab):''}<main class="scr"><div class="in${wide?' wide':''}">${body}</div></main></div>`;
 const tabs=a=>`<nav class="tabs" aria-label="Main"><div class="brand">✋ Touchless</div>${[['home','⌂','Home'],['gestures','✋','Gestures'],['history','◷','History'],['settings','⚙','Settings']].map(t=>`<button data-j="${t[0]}" class="${a===t[0]?'on':''}"><i>${t[1]}</i>${t[2]}</button>`).join('')}</nav>`;
@@ -156,7 +209,18 @@ const V={
 splash:()=>scr('light',`<div class="ctr" style="display:flex;flex-direction:column;flex:1"><div class="logo">✋</div><h1>Touchless Media<br>Controller</h1><p class="mut" style="margin-top:12px">Control your favorite media with simple, natural hand gestures.</p><div class="dots"><b></b><b></b><b></b></div><button class="btn" data-j="camera">Get started</button><p class="mut" style="margin-top:10px">Hands-free. Simple. Private.</p></div>`),
 camera:()=>scr('light',`<div class="ctr" style="display:flex;flex-direction:column;flex:1"><div class="ico" style="width:110px;height:110px;border-radius:50%;font-size:44px;margin:40px auto 20px">📷</div><h1>Camera Access</h1><p class="mut" style="margin:10px 0 20px">We use your camera to recognize hand gestures during playback.</p><div class="note" style="margin:0 0 auto;text-align:left">🛡<span><b style="color:var(--t)">Privacy first</b><br>Designed for on-device processing. No video recordings are stored.</span></div><button class="btn" data-a="allow">Allow camera access</button><button class="btn g" data-j="service">Not now</button></div>`),
 service:()=>scr('light',`${back(S.setup?'camera':'settings')}<h2>Choose a media service</h2><p class="mut" style="margin:8px 0 18px">Connect your favorite app to control playback without touching your phone.</p>${SV.map(s=>`<button class="row" data-sv="${s[0]}"><span class="ico" style="background:${s[2]};color:#fff;font-weight:700">${s[1]}</span><span class="grow"><b>${s[0]}</b></span><span class="chev">›</span></button>`).join('')}<p class="mut" style="margin-top:auto;text-align:center;font-size:11px">Availability of media controls depends on the selected service and device.</p>`,S.setup?null:'settings'),
-guide:()=>scr('light',`${back('service')}<h2 style="text-align:center">Gesture Guide</h2><p class="mut" style="text-align:center;margin:8px 0 16px">Learn these simple gestures to control your media without touching the screen.</p><div class="grid">${gcs(g=>`<div class="gc"><i>${g[3]}</i>${g[1]}<small>${g[2]}</small></div>`)}</div><div class="note">ⓘ Keep your hand in view and move slowly.</div><button class="btn" data-j="home">Start controlling</button>`),
+guide:()=>scr('light',`${back('service')}<h2 style="text-align:center">Gesture Guide</h2><p class="mut" style="text-align:center;margin:8px 0 16px">Learn these simple gestures to control your media without touching the screen.</p><div class="grid">${gcs(g=>`<div class="gc"><i>${g[3]}</i>${g[1]}<small>${g[2]}</small></div>`)}</div><div class="note">ⓘ Keep your hand in view and move slowly.</div><button class="btn" data-j="login">Sign in to continue</button>`),
+login:()=>scr('light',`${back('guide')}<div class="ctr" style="display:flex;flex-direction:column;flex:1"><div class="login-ico">🔐</div><h2>Sign in</h2><p class="mut" style="margin:8px 0 14px">Use your face or your nearby phone. Your last checkpoint is restored automatically.</p>
+${S.user?`<div class="note acct">Signed in as <b>${S.userName||S.user}</b> via ${S.method||'unknown'}. <button class="btn g" data-a="logout">Sign out</button></div>`:''}
+<input id="faceName" class="login-name" placeholder="Your name (Face ID registration)">
+<video id="faceVideo" class="face-live" autoplay playsinline muted></video>
+<p id="loginStatus" class="login-status"></p>
+<div id="faceActions" style="display:none;gap:8px;justify-content:center;flex-wrap:wrap"><button class="btn" data-a="faceCapture">Capture</button><button class="btn g" data-a="faceCancel">Cancel</button></div>
+<button class="btn" data-a="faceLogin">🔑 Continue with Face ID</button>
+<button class="btn g" data-a="faceEnroll">Register my face</button>
+<button class="btn g" data-a="bt">📶 ${S.scanning?'Scanning for phone...':'Continue with Bluetooth'}</button>
+<button class="btn g" data-j="home">Skip for now</button>
+</div>`),
 home:()=>{const t=trk();return scr('dark',`<div style="display:flex;justify-content:space-between;align-items:center"><h2>Hands-free controller</h2><button data-j="camset" aria-label="Camera settings">⚙</button></div><div class="sts"><span class="chip ${S.cam?'':'off'}">● ${S.cam?'Camera active':'Camera off'}</span></div>
 <div class="two">${pl(t)}<div><button class="btn ${S.cam?'':'g'}" data-a="camtoggle" aria-pressed="${S.cam}">📷 ${S.cam?'Close camera':'Open camera'}</button><p class="sec">Gestures</p><div class="grid">${gcs(g=>`<button class="gc" data-act="${g[0]}"><i>${g[3]}</i>${g[1]}<small>${g[2]}</small></button>`)}</div></div></div>`,'home',true)},
 playing:()=>{const t=trk();return scr('dark',`<div class="two"><div class="art" style="width:100%;aspect-ratio:1;max-height:60vh;font-size:clamp(60px,12vw,120px);background:${t[3]}">${t[2]}</div>${pl(t,true)}</div>`,'home',true)},
@@ -164,7 +228,7 @@ gestures:()=>scr('light',`${back('home')}<h2>Gesture Settings</h2><p class="sec"
 camset:()=>scr('light',`${back('home')}<h2>Camera Settings</h2><p class="sec">Detection preferences</p>${mrow('📷','Camera','Front-facing camera','camset')}<div class="row" style="display:block"><div style="display:flex;justify-content:space-between"><b style="font-size:14px">Detection sensitivity</b><span class="mut">${S.sens<34?'Low':S.sens<67?'Medium':'High'}</span></div><input type="range" min="0" max="100" value="${S.sens}" data-sens aria-label="Detection sensitivity"><div class="tm"><span>Less sensitive</span><span>More sensitive</span></div></div>${tog('track','Show hand tracking')}${tog('sound','Gesture feedback sound')}${tog('perf','Performance mode','Improves detection on lower-end devices.')}<div class="note">🛡 Camera processing is designed to remain on your device.</div>`),
 error:()=>scr('dark',`<div class="ctr" style="display:flex;flex-direction:column;flex:1"><div class="ok bad" style="margin-top:40px">⚠</div><h1 style="margin-top:18px">Hand not detected</h1><p class="mut" style="margin-top:8px">We cannot see a clear hand in the frame.</p><ul class="ck"><li>Make sure your hand is visible</li><li>Move into better lighting</li><li>Adjust your distance from the camera</li></ul><button class="btn" data-j="home" style="margin-top:auto">Try again</button><button class="btn g" data-j="guide">View tips</button></div>`),
 history:()=>scr('light',`<h2>Gesture History</h2><p class="sec">TODAY</p>${S.hist.slice(0,8).map(h=>{const g=gx(h[0]);return mrow(g[3],g[1],h[1],'history')}).join('')}<div class="note">🛡 Gesture history stays on this device.</div>`,'history'),
-settings:()=>scr('light',`<h2>Settings</h2>${mrow('♫','Connected Service',S.svc||'Not connected','service')}<p class="sec">PREFERENCES</p>${mrow('✋','Gesture Settings','Customize your commands','gestures')}${mrow('📷','Camera Settings','Detection & privacy','camset')}<button class="row" data-a="bt"><span class="ico">ᛒ</span><span class="grow"><b>Nearby user (Bluetooth)</b><span>${S.user?'Identified: '+S.user:'Scan to identify you'}</span></span><span class="chev">›</span></button>${mrow('⚙','General','App preferences','settings')}${mrow('ⓘ','About','Version & help','settings')}`,'settings'),
+settings:()=>scr('light',`<h2>Settings</h2>${mrow('♫','Connected Service',S.svc||'Not connected','service')}<p class="sec">PREFERENCES</p>${mrow('✋','Gesture Settings','Customize your commands','gestures')}${mrow('📷','Camera Settings','Detection & privacy','camset')}<button class="row" data-a="bt"><span class="ico">ᛒ</span><span class="grow"><b>Nearby user (Bluetooth)</b><span>${S.user?'Identified: '+S.user:'Scan to identify you'}</span></span><span class="chev">›</span></button>${mrow('👤','Account',S.user?(S.userName||S.user)+' · '+S.method:'Sign in / Face ID / Bluetooth','login')}${mrow('⚙','General','App preferences','settings')}${mrow('ⓘ','About','Version & help','settings')}`,'settings'),
 };
 /* ---- router / events ---- */
 function go(r){if(r==='splash')S.setup=true;if(r==='home')S.setup=false;route=r;location.hash=r;render()}
@@ -178,15 +242,21 @@ document.addEventListener('click',async e=>{const el=e.target.closest('[data-j],
  else if(d.t){S[d.t]=!S[d.t];bridge.send({type:'settings',sensitivity:S.sens,handTracking:S.track,performance:S.perf});render()}
  else if(d.a==='allow'){if(await getStream())stopStream();go('service')}
  else if(d.a==='camtoggle')camToggle();
- else if(d.a==='demoFarah'){S.user='Farah';showWelcome('Farah');render()}
+ else if(d.a==='faceLogin')startFace(false);
+ else if(d.a==='faceEnroll')startFace(true);
+ else if(d.a==='faceCapture')captureFace();
+ else if(d.a==='faceCancel'){stopFace();setLoginStatus('Cancelled.')}
+ else if(d.a==='demoFarah')applyUser({id:'demo-farah',name:'Farah',method:'demo'});
  else if(d.a==='bt')bt();
+ else if(d.a==='logout')logout();
  ;});
 document.addEventListener('input',e=>{const t=e.target;
- if('vol' in t.dataset){S.vol=+t.value;t.nextElementSibling.textContent=S.vol+'%'}
+ if('vol' in t.dataset){S.vol=+t.value;t.nextElementSibling.textContent=S.vol+'%';saveCheckpoint()}
  if('sens' in t.dataset){S.sens=+t.value;t.closest('.row').querySelector('.mut').textContent=S.sens<34?'Low':S.sens<67?'Medium':'High';bridge.send({type:'settings',sensitivity:S.sens})}});
 document.addEventListener('keydown',e=>{if(['INPUT','SELECT'].includes(e.target.tagName))return;const g=G.find(x=>x[4]===e.key);if(g){e.preventDefault();act(g[0])}});
 $('#sim').innerHTML=G.map(g=>`<button data-act="${g[0]}">${g[3]} ${g[1]}</button>`).join('');
 $('#wsb').onclick=()=>bridge.connect($('#wsu').value);
+window.addEventListener('beforeunload',()=>{if(S.user&&ws&&ws.readyState===1)ws.send(JSON.stringify({type:'checkpoint_save',user_id:S.user,checkpoint:snapshot()}))});
 setInterval(()=>{if(S.play&&(route==='home'||route==='playing')){S.pos=(S.pos+1)%200;const b=$('#bar');if(b){b.style.width=S.pos/2+'%';$('#tl').textContent=fmt(S.pos)}}},1000);
 route=location.hash.slice(1);if(!V[route])route='splash';render();
 </script></body></html>
