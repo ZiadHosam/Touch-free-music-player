@@ -19,7 +19,7 @@ async def handle_client(websocket):
                 data = json.loads(message)
                 message_type = data.get("type")
 
-                if message_type in ["gesture", "user"]:
+                if message_type in ["gesture", "user", "nav", "click"]:
 
                     print("\nMessage received:")
                     print(json.dumps(data, indent=4))

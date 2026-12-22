@@ -52,6 +52,16 @@ try:
 
     processes.append(gestures)
 
+    # 5. Start glasses control
+    print("\nStarting glasses control...")
+
+    glasses = subprocess.Popen(
+        [sys.executable, str(BASE_DIR / "glasses_control.py")],
+        cwd=BASE_DIR
+    )
+
+    processes.append(glasses)
+
     print("\nAll components started!")
     print("Press CTRL+C to stop the application.")
 

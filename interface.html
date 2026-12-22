@@ -72,6 +72,7 @@ select{background:var(--c);border:1px solid var(--l);border-radius:8px;padding:6
 @media(max-width:900px){#demo{bottom:74px}}
 #demo h3{font-size:14px;margin:10px 0 6px}#demo button{background:var(--soft);color:var(--ink);padding:7px 10px;border-radius:8px;margin:3px 3px 3px 0;font-size:12px;border:1px solid var(--ln)}
 #demo p{color:var(--mut);margin:6px 0;line-height:1.4}
+.gsel{outline:4px solid #ffd60a!important;outline-offset:2px;box-shadow:0 0 0 8px #ffd60a55!important}.gsel.adj{outline-style:dashed!important}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body>
 <div id="phone"></div>
@@ -108,9 +109,9 @@ let route='splash',stream=null,ws=null;
 function showWelcome(name){const popup=document.getElementById("welcomePopup");const message=document.getElementById("welcomeMessage");message.textContent="Hello, "+name+"!";message.style.fontSize = "32px";popup.classList.add("show");setTimeout(()=>{popup.classList.remove("show")},5000)}
 const bridge={send(o){if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))},
  connect(u){try{ws=new WebSocket(u)}catch(e){return}
-  ws.onopen=()=>$('#bst').textContent='Connected to '+u;ws.onclose=ws.onerror=()=>$('#bst').textContent='Not connected (demo mode)';
+  ws.onopen=()=>$('#bst').textContent='Connected to '+u;ws.onclose=()=>{$('#bst').textContent='Not connected (demo mode)';setTimeout(()=>bridge.connect(u),2000)};
   ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch{return}
-   if(m.type==='gesture')act(m.id);else if(m.type==='context')setCtx(m.value);
+   if(m.type==='gesture')act(m.id);else if(m.type==='nav')nav(m.dir);else if(m.type==='click')press();else if(m.type==='context')setCtx(m.value);
    else if(m.type==='nohand')go('error');
    else if(m.type==='user'){
     S.user=m.id;
@@ -166,10 +167,31 @@ error:()=>scr('dark',`<div class="ctr" style="display:flex;flex-direction:column
 history:()=>scr('light',`<h2>Gesture History</h2><p class="sec">TODAY</p>${S.hist.slice(0,8).map(h=>{const g=gx(h[0]);return mrow(g[3],g[1],h[1],'history')}).join('')}<div class="note">🛡 Gesture history stays on this device.</div>`,'history'),
 settings:()=>scr('light',`<h2>Settings</h2>${mrow('♫','Connected Service',S.svc||'Not connected','service')}<p class="sec">PREFERENCES</p>${mrow('✋','Gesture Settings','Customize your commands','gestures')}${mrow('📷','Camera Settings','Detection & privacy','camset')}<button class="row" data-a="bt"><span class="ico">ᛒ</span><span class="grow"><b>Nearby user (Bluetooth)</b><span>${S.user?'Identified: '+S.user:'Scan to identify you'}</span></span><span class="chev">›</span></button>${mrow('⚙','General','App preferences','settings')}${mrow('ⓘ','About','Version & help','settings')}`,'settings'),
 };
+/* ---- glasses navigation (only buttons and sliders inside the app) ---- */
+let selKey=null,selRoute=null,adjust=false;
+const items=()=>[...document.querySelectorAll('#phone button,#phone input[type=range],#camOverlay.show button')]
+ .filter(el=>el.getClientRects().length&&el.dataset.a!=='bt'); /* Bluetooth needs a real mouse click */
+const keyOf=el=>[el.tagName,el.dataset.j,el.dataset.a,el.dataset.act,el.dataset.sv,el.dataset.t,el.dataset.ctx,el.getAttribute('aria-label')||el.textContent.trim()].join('|');
+function mark(){const all=items();let el=all.find(x=>keyOf(x)===selKey);
+ if(!el||selRoute!==route){el=all.find(x=>x.matches('.btn,.row,.pl'))||all[0];adjust=false}
+ select(el)}
+function select(el){document.querySelectorAll('.gsel').forEach(x=>x.classList.remove('gsel','adj'));if(!el)return;
+ selKey=keyOf(el);selRoute=route;el.classList.add('gsel');el.classList.toggle('adj',adjust);
+ el.scrollIntoView({block:'center',inline:'nearest'})}
+function nav(dir){const cur=$('.gsel');if(!cur)return mark();
+ if(adjust){cur.value=+cur.value+(dir==='right'||dir==='up'?10:-10);cur.dispatchEvent(new Event('input',{bubbles:true}));return}
+ const mid=el=>{const r=el.getBoundingClientRect();return[r.left+r.width/2,r.top+r.height/2]},[x,y]=mid(cur);
+ let best=null,score=Infinity;
+ for(const el of items()){if(el===cur)continue;const[a,b]=mid(el),dx=a-x,dy=b-y;
+  const main={left:-dx,right:dx,up:-dy,down:dy}[dir],side=Math.abs(dir==='left'||dir==='right'?dy:dx);
+  if(main>4&&main+side*2<score){best=el;score=main+side*2}}
+ if(best)select(best)}
+function press(){const el=$('.gsel');if(!el||$('.fb'))return;
+ if(el.type==='range'){adjust=!adjust;el.classList.toggle('adj',adjust)}else el.click()}
 /* ---- router / events ---- */
 function go(r){if(r==='splash')S.setup=true;if(r==='home')S.setup=false;route=r;location.hash=r;render()}
 function render(){const p=$('#phone');p.innerHTML=V[route]();
- const j=$('#jump');if(!j.children.length)j.innerHTML=Object.keys(V).map(k=>`<button data-j="${k}">${k}</button>`).join('')}
+ const j=$('#jump');if(!j.children.length)j.innerHTML=Object.keys(V).map(k=>`<button data-j="${k}">${k}</button>`).join('');mark()}
 document.addEventListener('click',async e=>{const el=e.target.closest('[data-j],[data-a],[data-act],[data-sv],[data-t],[data-ctx]');if(!el)return;const d=el.dataset;
  if(d.j)go(d.j);
  else if(d.sv){S.svc=d.sv;go(S.setup?'guide':'settings')}
