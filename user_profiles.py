@@ -1,29 +1,29 @@
 """Shared user profiles and per-user checkpoints.
 
-Every user has one profile in ``user_profiles.json`` and one checkpoint file in
-``checkpoints/<user_id>.json``.  The WebSocket server, the Bluetooth scanner and
-the face-login code all import this module so they agree on the same schema.
+The public API is unchanged so websocket_server.py and bluetooth_scanner.py keep
+working.  Profiles are now stored in SQLite (see database.py); checkpoints stay
+in ``checkpoints/<user_id>.json``.
 """
 
 import copy
 import json
 import re
 import threading
-from datetime import datetime
 from pathlib import Path
 
+import database
+
 BASE_DIR = Path(__file__).resolve().parent
-PROFILES_FILE = BASE_DIR / "user_profiles.json"
 CHECKPOINT_DIR = BASE_DIR / "checkpoints"
 
 _LOCK = threading.RLock()
 
-# Seed the store with the users that used to be hard-coded in bluetooth_scanner.py.
-# Keeping them means existing installs keep working after the upgrade.
+# Legacy seed data, imported into SQLite by database.init_db() on first run.
 DEFAULT_PROFILES = {
     "1001": {
         "user_id": "1001",
         "name": "Mohamed",
+        "gender": "male",
         "context": "focus",
         "bluetooth_names": ["realme c55"],
         "bluetooth_addresses": [],
@@ -32,6 +32,7 @@ DEFAULT_PROFILES = {
     "1002": {
         "user_id": "1002",
         "name": "Mohsen",
+        "gender": "male",
         "context": "workout",
         "bluetooth_names": ["pixel 5"],
         "bluetooth_addresses": [],
@@ -40,6 +41,7 @@ DEFAULT_PROFILES = {
     "1003": {
         "user_id": "1003",
         "name": "Ziad",
+        "gender": "male",
         "context": "chill",
         "bluetooth_names": ["poco x3 gt"],
         "bluetooth_addresses": [],
@@ -47,7 +49,6 @@ DEFAULT_PROFILES = {
     },
 }
 
-# A checkpoint is the minimal playback state that should come back after login.
 DEFAULT_CHECKPOINT = {
     "service": None,
     "context": "workout",
@@ -59,12 +60,9 @@ DEFAULT_CHECKPOINT = {
     "hand_tracking": True,
     "sound": True,
     "performance": False,
-    "history": [],
 }
 
-
-def _now():
-    return datetime.now().astimezone().isoformat()
+database.init_db()
 
 
 def _read_json(path, fallback):
@@ -83,37 +81,35 @@ def _write_json(path, data):
 
 
 def safe_id(user_id):
-    """Turn a user id into a safe file name component."""
     return re.sub(r"[^A-Za-z0-9_.-]", "_", str(user_id)) or "unknown"
 
 
 def load_profiles():
-    """Load profiles, creating the file with the seeded users on first run."""
+    """All profiles keyed by user id, including gender."""
     with _LOCK:
-        profiles = _read_json(PROFILES_FILE, {})
-        if not isinstance(profiles, dict) or not profiles:
-            profiles = copy.deepcopy(DEFAULT_PROFILES)
-            _write_json(PROFILES_FILE, profiles)
-        # Make sure older profile files gain the new fields.
-        for user_id, profile in profiles.items():
-            profile.setdefault("user_id", user_id)
-            profile.setdefault("name", str(user_id))
-            profile.setdefault("context", "workout")
-            profile.setdefault("bluetooth_names", [])
-            profile.setdefault("bluetooth_addresses", [])
-            profile.setdefault("face_signature", None)
-        return profiles
+        return database.all_users()
 
 
 def save_profiles(profiles):
     with _LOCK:
-        _write_json(PROFILES_FILE, profiles)
+        for profile in profiles.values():
+            database.upsert_user(profile)
 
 
 def get_profile(user_id):
     if not user_id:
         return None
-    return load_profiles().get(str(user_id))
+    return database.get_user(user_id)
+
+
+def get_gender(user_id):
+    profile = get_profile(user_id)
+    return profile.get("gender", "male") if profile else "male"
+
+
+def set_gender(user_id, gender):
+    with _LOCK:
+        return database.set_gender(user_id, gender)
 
 
 def next_user_id(profiles):
@@ -122,14 +118,12 @@ def next_user_id(profiles):
         digits = re.sub(r"\D", "", str(key))
         if digits:
             ids.append(int(digits))
-    return str(max(ids) + 1001 - 1000) if ids else "1001"
+    return str(max(ids) + 1) if ids else "1001"
 
 
 def find_user_by_bluetooth(advertised_name, address=None):
-    """Match a detected BLE device to a profile by advertised name or MAC."""
     name_key = (advertised_name or "").strip().casefold()
     address_key = (address or "").strip().upper()
-
     for user_id, profile in load_profiles().items():
         names = [str(n).strip().casefold() for n in profile.get("bluetooth_names", [])]
         if name_key and name_key in names:
@@ -141,38 +135,27 @@ def find_user_by_bluetooth(advertised_name, address=None):
 
 
 def remember_bluetooth_address(user_id, address, advertised_name=None):
-    """BLE privacy changes MACs, so store the most recent one for fallback login."""
     if not user_id or not address:
         return
-    profiles = load_profiles()
-    profile = profiles.get(str(user_id))
+    profile = get_profile(user_id)
     if not profile:
         return
     addresses = list(profile.get("bluetooth_addresses", []))
     if address not in addresses:
-        addresses.append(address)
-        profile["bluetooth_addresses"] = addresses[-5:]
+        profile["bluetooth_addresses"] = (addresses + [address])[-5:]
     if advertised_name:
         names = list(profile.get("bluetooth_names", []))
-        name_key = advertised_name.strip()
-        if name_key and name_key not in names:
-            names.append(name_key)
-            profile["bluetooth_names"] = names[-10:]
-    save_profiles(profiles)
+        if advertised_name not in names:
+            profile["bluetooth_names"] = (names + [advertised_name])[-10:]
+    save_profiles({str(user_id): profile})
 
 
 def touch_login(user_id, method):
-    profiles = load_profiles()
-    profile = profiles.get(str(user_id))
-    if not profile:
-        return
-    profile["last_login"] = _now()
-    profile["last_method"] = method
-    save_profiles(profiles)
+    if user_id:
+        database.set_last_login(user_id, method)
 
 
 def load_checkpoint(user_id):
-    """Return the saved checkpoint, merged over defaults so old files stay valid."""
     if not user_id:
         return copy.deepcopy(DEFAULT_CHECKPOINT)
     path = CHECKPOINT_DIR / f"{safe_id(user_id)}.json"
@@ -187,15 +170,15 @@ def load_checkpoint(user_id):
 
 
 def save_checkpoint(user_id, checkpoint):
-    if not user_id:
-        return None
-    if not isinstance(checkpoint, dict):
+    if not user_id or not isinstance(checkpoint, dict) or not get_profile(user_id):
         return None
     data = copy.deepcopy(DEFAULT_CHECKPOINT)
     for key in DEFAULT_CHECKPOINT:
         if key in checkpoint:
             data[key] = checkpoint[key]
-    data["updated_at"] = _now()
+    from datetime import datetime
+
+    data["updated_at"] = datetime.now().astimezone().isoformat()
     path = CHECKPOINT_DIR / f"{safe_id(user_id)}.json"
     _write_json(path, data)
     return path

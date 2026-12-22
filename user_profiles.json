@@ -2,6 +2,7 @@
     "1001": {
         "user_id": "1001",
         "name": "Mohamed",
+        "gender": "male",
         "context": "focus",
         "bluetooth_names": [
             "realme c55"
@@ -14,6 +15,7 @@
     "1002": {
         "user_id": "1002",
         "name": "Mohsen",
+        "gender": "male",
         "context": "workout",
         "bluetooth_names": [
             "pixel 5"
@@ -24,6 +26,7 @@
     "1003": {
         "user_id": "1003",
         "name": "Ziad",
+        "gender": "male",
         "context": "chill",
         "bluetooth_names": [
             "poco x3 gt"
@@ -34,6 +37,7 @@
     "1004": {
         "user_id": "1004",
         "name": "New user",
+        "gender": "male",
         "context": "workout",
         "face_signature": [
             0.012611,

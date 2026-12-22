@@ -3,120 +3,178 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Touchless Media Controller</title>
 <style>
-:root{--bg:#eef1f6;--ink:#1b2333;--mut:#566074;--blue:#2574ff;--grn:#2fd18b;--red:#ef4b4b;--ln:#e4e8ef;--card:#fff;--soft:#f3f5f9}
-@media(prefers-color-scheme:dark){:root{--bg:#10141c;--ink:#e8ecf4;--card:#1a2130;--soft:#232c3f;--ln:#2d3750;--mut:#a3adc0}}
+:root,body[data-theme="male"]{
+  --bg:#0b1020;--ink:#eef3ff;--mut:#9aa8c2;--blue:#4f7cff;--grn:#2fd18b;--red:#ff6b6b;
+  --ln:#25304a;--card:#141b2d;--soft:#1b2438;--b:#0b1020;--t:#eef3ff;--m:#9aa8c2;--c:#1b2438;--l:#25304a;
+  --glow:rgba(79,124,255,.16);--radius:14px;--shadow:0 18px 45px rgba(0,0,0,.28)
+}
+body[data-theme="female"]{
+  --bg:#140d1d;--ink:#fff6ff;--mut:#c9b8d8;--blue:#d46bff;--grn:#ff7aa8;--red:#ff6b7d;
+  --ln:#3a2b4f;--card:#20162e;--soft:#251a35;--b:#140d1d;--t:#fff6ff;--m:#c9b8d8;--c:#251a35;--l:#3a2b4f;
+  --glow:rgba(212,107,255,.18);--radius:22px;--shadow:0 20px 50px rgba(25,4,38,.4)
+}
 *{box-sizing:border-box;margin:0}
-body{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink);min-height:100vh}
-button,select{font:inherit;color:inherit}button{border:0;background:none;cursor:pointer}
+body{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink);min-height:100vh;transition:background .25s,color .25s}
+button,select,input{font:inherit;color:inherit}
+button{border:0;background:none;cursor:pointer}
+button:disabled{opacity:.55;cursor:default}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 #phone{min-height:100vh;display:flex}
-.shell{display:flex;flex:1;min-width:0;min-height:100vh;background:var(--b);color:var(--t)}
-.light{--b:#fff;--t:#1b2333;--m:#566074;--c:#f3f5f9;--l:#e4e8ef}
-.dark{--b:#0b0f17;--t:#f1f4fa;--m:#a3adc0;--c:#1a2130;--l:#262e3f}
-.in{width:100%;max-width:520px;display:flex;flex-direction:column;flex:1}.in.wide{max-width:1040px}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:12px 36px;align-items:start}
+.shell{display:flex;flex:1;min-width:0;min-height:100vh;background:linear-gradient(155deg,var(--glow),transparent 34%),var(--b);color:var(--t)}
+.in{width:100%;max-width:520px;display:flex;flex-direction:column;flex:1;gap:2px}
+.in.wide{max-width:1040px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:18px 36px;align-items:start}
 @media(max-width:900px){.two{grid-template-columns:1fr}}
-.brand{font-weight:700;font-size:16px;padding:8px 12px 20px}
+.brand{font-weight:700;font-size:16px;padding:8px 12px 20px;letter-spacing:-.01em}
 .scr{flex:1;display:flex;justify-content:center;min-width:0;padding:clamp(20px,4vw,48px) clamp(16px,5vw,56px)}
-h1{font-size:26px;letter-spacing:-.02em}h2{font-size:20px}
+h1{font-size:26px;letter-spacing:-.02em}h2{font-size:20px;letter-spacing:-.01em}
 .mut{color:var(--m);font-size:13px;line-height:1.45}
 .ctr{text-align:center;align-items:center}
-.btn{width:100%;padding:15px;border-radius:12px;font-weight:600;background:var(--blue);color:#fff;margin-top:10px}
-.btn.g{background:var(--c);color:var(--t)}
-.row{display:flex;align-items:center;gap:12px;border:1px solid var(--l);border-radius:12px;padding:12px;margin-bottom:10px;width:100%;text-align:left}
-.dark .row{background:var(--c)}.light .row{background:#fff}
-.ico{width:36px;height:36px;border-radius:10px;background:var(--c);display:grid;place-items:center;font-size:18px;flex:none}
+.btn{width:100%;padding:15px;border-radius:var(--radius);font-weight:600;color:#fff;margin-top:10px;background:linear-gradient(135deg,var(--blue),var(--grn));box-shadow:0 8px 24px rgba(0,0,0,.18);transition:transform .15s,filter .15s}
+.btn:hover:not(:disabled){transform:translateY(-1px);filter:brightness(1.08)}
+.btn.g{background:var(--soft);color:var(--t);border:1px solid var(--l);box-shadow:none}
+.row{display:flex;align-items:center;gap:12px;border:1px solid var(--l);border-radius:var(--radius);padding:13px;margin-bottom:10px;width:100%;text-align:left;background:var(--c);transition:border-color .15s,transform .15s}
+.row:hover{border-color:var(--blue);transform:translateX(2px)}
+.ico{width:38px;height:38px;border-radius:12px;background:var(--soft);display:grid;place-items:center;font-size:18px;flex:none}
 .grow{flex:1;min-width:0}.grow b{display:block;font-size:14px}.grow span{font-size:12px;color:var(--m)}
 .chev{color:var(--m)}
 .back{align-self:flex-start;font-size:22px;color:var(--blue);margin-bottom:6px}
 .tabs{width:210px;flex:none;border-right:1px solid var(--l);padding:24px 12px;display:flex;flex-direction:column;gap:4px;position:sticky;top:0;height:100vh;background:var(--b)}
-.tabs button{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--m);padding:10px 12px;border-radius:10px;text-align:left}
-.tabs button.on{color:var(--blue);background:var(--c)}.tabs i{font-style:normal;font-size:18px;width:22px;text-align:center}
+.tabs button{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--m);padding:10px 12px;border-radius:12px;text-align:left}
+.tabs button.on{color:#fff;background:linear-gradient(135deg,var(--blue),var(--grn))}
+.tabs i{font-style:normal;font-size:18px;width:22px;text-align:center}
 @media(max-width:900px){.shell{flex-direction:column}.brand{display:none}.tabs{position:fixed;bottom:0;left:0;right:0;width:auto;height:auto;flex-direction:row;justify-content:space-around;border-right:0;border-top:1px solid var(--l);padding:6px 0 10px;z-index:5}.tabs button{flex-direction:column;gap:2px;font-size:11px;padding:4px 10px}.scr{padding-bottom:90px}}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%}
 .grid .gc:last-child:nth-child(odd){grid-column:1/-1}
-.card{background:var(--c);border:1px solid var(--l);border-radius:16px;padding:18px}
-.gc{border:0;background:#121a29;color:#fff;border-radius:14px;padding:16px 8px;text-align:center;font-size:13px}
-.gc i{font-style:normal;display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:#1f3a3a;margin:0 auto 8px;font-size:18px}
-.gc small{display:block;color:#a3adc0;font-size:11px}
-.note{display:flex;gap:8px;background:var(--c);border-radius:10px;padding:10px;font-size:12px;color:var(--m);margin-top:14px}
-.logo{width:120px;height:120px;border-radius:30px;background:var(--blue);display:grid;place-items:center;font-size:60px;margin:40px auto 28px}
+.card{background:var(--c);border:1px solid var(--l);border-radius:var(--radius);padding:18px;box-shadow:var(--shadow)}
+.gc{border:1px solid var(--l);background:var(--c);color:var(--t);border-radius:var(--radius);padding:16px 8px;text-align:center;font-size:13px;transition:transform .15s,border-color .15s}
+.gc:hover{transform:translateY(-2px);border-color:var(--blue)}
+.gc i{font-style:normal;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--soft);margin:0 auto 8px;font-size:18px}
+.gc small{display:block;color:var(--m);font-size:11px}
+.note{display:flex;gap:8px;background:var(--c);border:1px solid var(--l);border-radius:12px;padding:11px;font-size:12px;color:var(--m);margin-top:14px}
+.logo{width:120px;height:120px;border-radius:30px;background:linear-gradient(135deg,var(--blue),var(--grn));display:grid;place-items:center;font-size:60px;margin:40px auto 28px;box-shadow:var(--shadow)}
 .dots{display:flex;gap:6px;justify-content:center;margin:auto 0 16px}.dots b{width:6px;height:6px;border-radius:50%;background:var(--l)}.dots b:first-child{background:var(--blue)}
 .cam{position:relative;border-radius:16px;overflow:hidden;background:#222;aspect-ratio:4/3;max-height:30vh;width:100%;display:grid;place-items:center;margin:0 0 10px}
 .cam video,.ov{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
 .box{position:absolute;inset:14% 16%;border:2px solid var(--grn);border-radius:12px;pointer-events:none}
-.pill{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);background:#bdf5da;color:#0a6b43;border-radius:20px;padding:5px 12px;font-size:12px;font-weight:600;white-space:nowrap}
-.chip{display:inline-flex;align-items:center;gap:6px;background:#12382d;color:#5ff0b0;border-radius:20px;padding:5px 11px;font-size:12px}
-.chip.off{background:#3a1a1a;color:#ff9a9a}
+.pill{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);background:var(--soft);color:var(--grn);border:1px solid var(--l);border-radius:20px;padding:5px 12px;font-size:12px;font-weight:600;white-space:nowrap}
+.chip{display:inline-flex;align-items:center;gap:6px;background:var(--soft);color:var(--grn);border:1px solid var(--l);border-radius:20px;padding:5px 11px;font-size:12px}
+.chip.off{background:var(--c);color:var(--m)}
 .sts{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0 16px}
-.art{border-radius:12px;display:grid;place-items:center;flex:none}
-.bar{height:4px;background:var(--l);border-radius:4px;position:relative;margin:8px 0 4px}.bar i{position:absolute;inset:0 auto 0 0;background:var(--blue);border-radius:4px}
+.art{border-radius:var(--radius);display:grid;place-items:center;flex:none;box-shadow:inset 0 0 60px rgba(0,0,0,.28)}
+.bar{height:4px;background:var(--l);border-radius:4px;position:relative;margin:8px 0 4px}.bar i{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,var(--blue),var(--grn));border-radius:4px}
 .tm{display:flex;justify-content:space-between;font-size:11px;color:var(--m)}
-.pl{width:56px;height:56px;border-radius:50%;background:var(--blue);color:#fff;font-size:22px}
+.pl{width:56px;height:56px;border-radius:50%;background:linear-gradient(135deg,var(--blue),var(--grn));color:#fff;font-size:22px;box-shadow:0 8px 24px rgba(0,0,0,.24)}
 .ctl{display:flex;justify-content:space-between;align-items:center;margin:14px 10px}.ctl button{font-size:24px}
 .sw{width:46px;height:26px;border-radius:14px;background:var(--l);position:relative;flex:none}.sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:.2s}
 .sw.on{background:var(--blue)}.sw.on::after{left:23px}
-.fb{position:fixed;inset:0;z-index:30;background:#0b0f17;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;animation:f .2s}.fb .chip{align-self:center}
+.fb{position:fixed;inset:0;z-index:30;background:#0b0f17;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;animation:f .2s}
 @keyframes f{from{opacity:0}}
-.ok{width:130px;height:130px;border-radius:50%;border:4px solid var(--grn);background:#0f3a2d;display:grid;place-items:center;font-size:60px;color:var(--grn)}
-.bad{border-color:var(--red);background:#3a1620;color:var(--red)}
+.ok{width:130px;height:130px;border-radius:50%;border:4px solid var(--grn);background:var(--soft);display:grid;place-items:center;font-size:60px;color:var(--grn)}
+.bad{border-color:var(--red);color:var(--red)}
 .ck{list-style:none;padding:0;margin:20px 0;text-align:left;font-size:14px}.ck li{padding:6px 0}.ck li::before{content:"✓ ";color:var(--grn)}
 .sec{font-size:12px;color:var(--m);margin:14px 0 8px;font-weight:600}
 input[type=range]{width:100%;accent-color:var(--blue)}
-select{background:var(--c);border:1px solid var(--l);border-radius:8px;padding:6px;max-width:150px}
-.welcome-popup{display:none;position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:#222;color:#fff;padding:45px 60px;border-radius:22px;font-size: 24px;text-align:center;z-index:9999;box-shadow:0 5px 25px rgba(0,0,0,.5);max-width:90vw}
+select{background:var(--c);border:1px solid var(--l);border-radius:10px;padding:9px;max-width:100%}
+.welcome-popup{display:none;position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:var(--card);color:var(--ink);border:1px solid var(--l);box-shadow:var(--shadow);padding:40px 55px;border-radius:22px;text-align:center;z-index:9999;max-width:90vw}
 .welcome-popup.show{display:block;animation:f .25s}
 .sr{position:absolute;left:-9999px}
 .cam-ov{display:none;position:fixed;top:16px;right:16px;width:min(320px,calc(100vw - 32px));aspect-ratio:4/3;border-radius:16px;overflow:hidden;background:#222;z-index:35;box-shadow:0 8px 30px #0006;border:2px solid var(--grn)}.cam-ov.show{display:block}.cam-ov video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}.cam-ov .x{position:absolute;top:8px;right:8px;width:30px;height:30px;border-radius:50%;background:#000a;color:#fff}
-#demo{position:fixed;right:14px;bottom:14px;z-index:40;width:290px;max-height:80vh;overflow:auto;background:var(--card);color:var(--ink);border:1px solid var(--ln);border-radius:14px;padding:10px 14px;font-size:13px;box-shadow:0 8px 30px #0003}#demo summary{cursor:pointer;font-weight:600}
+#demo{position:fixed;right:14px;bottom:14px;z-index:40;width:290px;max-height:80vh;overflow:auto;background:var(--card);color:var(--ink);border:1px solid var(--ln);border-radius:14px;padding:10px 14px;font-size:13px;box-shadow:var(--shadow)}#demo summary{cursor:pointer;font-weight:600}
 @media(max-width:900px){#demo{bottom:74px}}
 #demo h3{font-size:14px;margin:10px 0 6px}#demo button{background:var(--soft);color:var(--ink);padding:7px 10px;border-radius:8px;margin:3px 3px 3px 0;font-size:12px;border:1px solid var(--ln)}
 #demo p{color:var(--mut);margin:6px 0;line-height:1.4}
+#demo input{background:var(--soft);border:1px solid var(--ln);border-radius:8px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .login-ico{width:88px;height:88px;border-radius:50%;background:var(--soft);display:grid;place-items:center;font-size:40px;margin:0 auto 14px}
 .face-live{display:none;width:100%;max-width:320px;aspect-ratio:4/3;object-fit:cover;transform:scaleX(-1);border-radius:16px;border:2px solid var(--grn);margin:12px auto}
 .face-live.show{display:block}
-.login-status{min-height:20px;color:var(--mut);font-size:13px;text-align:center;margin:10px 0}
-.login-name{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--ln);background:var(--c);color:var(--ink);margin:6px 0 10px}
+.login-status{min-height:20px;color:var(--m);font-size:13px;text-align:center;margin:10px 0}
+.login-name{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--ln);background:var(--c);color:var(--t);margin:6px 0 10px}
 .acct{border-left:4px solid var(--grn);padding-left:12px}
-</style></head><body>
+.empty{padding:34px 18px;border:1px dashed var(--l);border-radius:var(--radius);text-align:center;color:var(--m);background:var(--c)}
+.theme-card{display:flex;align-items:center;gap:12px;border:1px solid var(--l);border-radius:var(--radius);padding:14px;background:var(--c);text-align:left;width:100%}
+.theme-card.on{border-color:var(--blue);box-shadow:0 0 0 2px var(--blue)}
+.theme-dot{width:34px;height:34px;border-radius:50%;flex:none;background:linear-gradient(135deg,var(--blue),var(--grn))}
+.history-meta{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px}
+</style></head><body data-theme="male">
 <div id="phone"></div>
 <div id="welcomePopup" class="welcome-popup" role="status"><h2 id="welcomeMessage">Hello!</h2><p>Welcome to Touchless Media Controller</p></div>
 <div id="camOverlay" class="cam-ov" aria-label="Camera preview"><video autoplay playsinline muted></video><div class="box"></div><button class="x" data-a="camtoggle" aria-label="Close camera">✕</button></div>
 <div id="live" class="sr" aria-live="polite"></div>
 <details id="demo"><summary>Dev panel</summary>
- <p>Simulate what the Python backend (MediaPipe + DollarPy) sends. Keys: Space = circle, arrows = swipes.</p>
+ <p>Simulate gestures from the Python backend. Keys: Space = circle, arrows = swipes.</p>
  <div id="sim"></div>
- <button data-j="error">Hand not detected</button><button data-a="demoFarah">Demo: recognize Farah</button>
- <h3>Socket bridge</h3><p id="bst">Not connected</p>
+ <button data-j="error">Hand not detected</button>
+ <h3>Socket bridge</h3><p id="bst">Connecting…</p>
  <input id="wsu" value="ws://localhost:8765" aria-label="WebSocket URL" style="width:100%;padding:6px;border-radius:8px;border:1px solid var(--ln)">
  <button id="wsb">Connect</button>
  <h3>Jump to screen</h3><div id="jump"></div>
 </details>
 <script>
 /* ===== Protocol (JSON over WebSocket), default ws://localhost:8765 =====
- backend -> UI: {type:"gesture", id:"play|next|prev|volup|voldown", score:0-1, t:<ms epoch when detected>}
-                {type:"landmarks", points:[[x,y]x21] (0-1), trail?:[[x,y]...]}   {type:"nohand"}
-                {type:"user", id, name, method:"face|bluetooth", context?:"focus|workout|chill", checkpoint}   {type:"context", value:"chill"}
- UI -> backend: {type:"action", id, track, volume} | {type:"user", id, name} | {type:"settings", sensitivity, handTracking, performance, wake}
-                 {type:"face_enroll", name, image} | {type:"face_login", image} | {type:"bluetooth_scan"}
-                 {type:"checkpoint_save", user_id, checkpoint} | {type:"checkpoint_request", user_id} | {type:"logout"}
- backend -> UI: {type:"login_result", ok, id, name, method} | {type:"auth_failed", method, message}
-                {type:"checkpoint_saved", user_id, ok} | {type:"checkpoint", user_id, checkpoint} | {type:"logout"} */
+ backend -> UI: {type:"gesture", id:"play|next|prev|volup|voldown", score, t}
+                {type:"landmarks", points:[[x,y]x21]}   {type:"nohand"}
+                {type:"user", id, name, gender, method, context, session_token, checkpoint}
+                {type:"login_result", ok, id, name, gender, method, session_token, ...}
+                {type:"history_list", items:[...], total, limit, offset, request_id}
+                {type:"history_added", record, request_id}
+                {type:"history_detail", id, record, request_id}
+                {type:"profile_updated", profile, request_id}
+                {type:"checkpoint", checkpoint} | {type:"logout"} | {type:"auth_required", for}
+                {type:"auth_failed", method, message} | {type:"scan_started"}
+ UI -> backend: {type:"face_enroll", name, gender, image}
+                {type:"face_login", image} | {type:"bluetooth_scan"}
+                {type:"action", id, track, volume} | {type:"context", value}
+                {type:"checkpoint_save", session_token, checkpoint}
+                {type:"history_list", session_token, limit, offset, request_id}
+                {type:"history_add", session_token, action, track, volume, details}
+                {type:"history_detail", session_token, id, request_id}
+                {type:"profile_update", session_token, gender, request_id}
+                {type:"logout", session_token} */
 const $=s=>document.querySelector(s);
 const G=[['play','Play / Pause','Circle','◯',' '],['next','Next song','Swipe right','➡','ArrowRight'],['prev','Previous song','Swipe left','⬅','ArrowLeft'],['volup','Volume up','Swipe up','⬆','ArrowUp'],['voldown','Volume down','Swipe down','⬇','ArrowDown']];
 const SV=[['YouTube','▶','#ff0033'],['Spotify','≡','#1db954'],['Netflix','N','#e50914'],['Apple Music','♪','#fa4b6a'],['Other / System media','♫','#6b7587']];
 const LIB={focus:[['Weightless','Marconi Union','🌙','#1f3a5f'],['Experience','Ludovico Einaudi','🎹','#3b2f5e']],
  workout:[['Blinding Lights','The Weeknd','🔥','#8a1c1c'],['Stronger','Kanye West','⚡','#7a5a10']],
  chill:[['Sunset Lover','Petit Biscuit','🌅','#a0522d'],['Instant Crush','Daft Punk','🎧','#24506b']]};
-const S={setup:true,svc:null,ctx:'workout',i:0,play:true,pos:64,vol:68,sens:50,track:true,sound:true,perf:false,cam:false,user:null,userName:null,method:null,hist:[['play','Today, 9:41 AM'],['next','Today, 9:40 AM'],['volup','Today, 9:39 AM'],['prev','Today, 9:38 AM'],['voldown','Today, 9:37 AM'],['play','Today, 9:32 AM']]};
+
+/* Reusable visual configuration. Gender is read from the authenticated
+   profile; it never changes which features or controls are available. */
+const THEMES={
+ male:{label:'Midnight',icon:'◈',hint:'Clean, focused contrast'},
+ female:{label:'Aurora',icon:'✦',hint:'Soft, expressive depth'}
+};
+const S={setup:true,svc:null,ctx:'workout',i:0,play:true,pos:64,vol:68,sens:50,
+ track:true,sound:true,perf:false,cam:false,user:null,userName:null,method:null,
+ gender:'male',token:null,scanning:false,req:0,
+ hist:[],histTotal:0,histOffset:0,histLoading:false,histReq:0,histDetail:null};
 const trk=()=>LIB[S.ctx][S.i%2],gx=id=>G.find(g=>g[0]===id);
+const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let route='splash',stream=null,ws=null,faceStream=null,faceTimer=0;
 
-/* ---- per-user checkpoint ---- */
-function snapshot(){return {service:S.svc,context:S.ctx,track_index:S.i,position:S.pos,volume:S.vol,playing:S.play,sensitivity:S.sens,hand_tracking:S.track,sound:S.sound,performance:S.perf,history:S.hist}}
-function saveCheckpoint(){if(!S.user||!ws||ws.readyState!==1)return;clearTimeout(faceTimer);faceTimer=setTimeout(()=>bridge.send({type:'checkpoint_save',user_id:S.user,checkpoint:snapshot()}),250)}
-function applyCheckpoint(c){if(!c||typeof c!=='object')return;
+/* ---- theme ---- */
+function applyTheme(gender,persist=true){
+ const key=THEMES[gender]?gender:'male';
+ S.gender=key;
+ document.body.dataset.theme=key;
+ if(persist){
+  localStorage.setItem('touchless_last_theme',key);
+  if(S.user)localStorage.setItem('touchless_theme_'+S.user,key);
+ }
+ const meta=$('#themeMeta');if(meta)meta.textContent=THEMES[key].label;
+ render();
+}
+
+/* ---- per-user checkpoint (never includes history) ---- */
+function snapshot(){return {service:S.svc,context:S.ctx,track_index:S.i,position:S.pos,volume:S.vol,playing:S.play,sensitivity:S.sens,hand_tracking:S.track,sound:S.sound,performance:S.perf}}
+function saveCheckpoint(){
+ if(!S.user||!S.token||!ws||ws.readyState!==1)return;
+ clearTimeout(faceTimer);
+ faceTimer=setTimeout(()=>bridge.send({type:'checkpoint_save',session_token:S.token,checkpoint:snapshot()}),250);
+}
+function applyCheckpoint(c){
+ if(!c||typeof c!=='object')return;
  if(c.context&&LIB[c.context])S.ctx=c.context;
  if(Number.isInteger(c.track_index))S.i=c.track_index;
  if(Number.isFinite(c.position))S.pos=c.position;
@@ -127,39 +185,124 @@ function applyCheckpoint(c){if(!c||typeof c!=='object')return;
  if(typeof c.sound==='boolean')S.sound=c.sound;
  if(typeof c.performance==='boolean')S.perf=c.performance;
  if(typeof c.service==='string'||c.service===null)S.svc=c.service;
- if(Array.isArray(c.history)&&c.history.length)S.hist=c.history;
- render()}
-function applyUser(m){const fresh=S.user!==m.id;S.user=m.id;S.userName=m.name||m.id;S.method=m.method||S.method;
+ render();
+}
+function clearHistory(){S.hist=[];S.histTotal=0;S.histOffset=0;S.histDetail=null;S.histLoading=false}
+function applyUser(m){
+ const fresh=S.user!==m.id;
+ S.user=m.id;S.userName=m.name||m.id;S.method=m.method||S.method;
+ S.token=m.session_token||S.token;
+ if(m.gender)applyTheme(m.gender);else applyTheme(S.gender,false);
  if(m.checkpoint)applyCheckpoint(m.checkpoint);else if(m.context)setCtx(m.context);
- if(fresh){showWelcome(S.userName);if(route==='login')go('home')}
- render()}
-function logout(){bridge.send({type:'logout',user_id:S.user});saveCheckpoint();S.user=null;S.userName=null;S.method=null;showWelcome('Goodbye');go('login')}
+ if(fresh){
+  clearHistory();
+  showWelcome(S.userName);
+  if(route==='login'){route='home';location.hash='home'}
+ }
+ if(S.token)loadHistory(true);else render();
+}
+function logout(){
+ bridge.send({type:'logout',session_token:S.token});
+ S.user=null;S.userName=null;S.method=null;S.token=null;clearHistory();
+ showWelcome('Goodbye');go('login');
+}
+
+/* ---- history ---- */
+function loadHistory(reset=false){
+ if(!S.token||!ws||ws.readyState!==1){render();return}
+ if(reset){clearHistory()}else if(S.histLoading){return}
+ const request_id=++S.histReq;
+ S.histLoading=true;
+ bridge.send({type:'history_list',session_token:S.token,limit:20,offset:S.histOffset,request_id});
+ render();
+}
+function recordActivity(id){
+ if(!S.token)return;
+ const g=gx(id);
+ bridge.send({type:'history_add',session_token:S.token,action:id,label:g?g[1]:id,
+  track:trk()[0],volume:S.vol,details:{Gesture:g?g[2]:id},request_id:++S.req});
+}
+function fmtDate(iso){
+ const d=new Date(iso);
+ return Number.isNaN(d.getTime())?'—':d.toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+}
 
 /* ---- welcome popup ---- */
-function showWelcome(name){const popup=document.getElementById("welcomePopup");const message=document.getElementById("welcomeMessage");message.textContent="Hello, "+name+"!";message.style.fontSize = "32px";popup.classList.add("show");setTimeout(()=>{popup.classList.remove("show")},5000)}
+function showWelcome(name){
+ const popup=$('#welcomePopup'),message=$('#welcomeMessage');
+ message.textContent='Hello, '+name+'!';popup.classList.add('show');
+ setTimeout(()=>popup.classList.remove('show'),5000);
+}
 const bridge={send(o){if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))},
- connect(u){try{ws=new WebSocket(u)}catch(e){return}
-  ws.onopen=()=>$('#bst').textContent='Connected to '+u;ws.onclose=ws.onerror=()=>$('#bst').textContent='Not connected (demo mode)';
-  ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch{return}
-   if(m.type==='gesture')act(m.id);else if(m.type==='context')setCtx(m.value);
+ connect(u){
+  try{ws=new WebSocket(u)}catch(e){return}
+  $('#bst').textContent='Connecting to '+u;
+  ws.onopen=()=>{$('#bst').textContent='Connected to '+u;if(S.token)loadHistory(true)};
+  ws.onclose=ws.onerror=()=>{$('#bst').textContent='Not connected (demo mode)'};
+  ws.onmessage=e=>{
+   let m;try{m=JSON.parse(e.data)}catch{return}
+   if(m.type==='gesture')act(m.id);
+   else if(m.type==='context')setCtx(m.value);
    else if(m.type==='nohand')go('error');
    else if(m.type==='user')applyUser(m);
-    else if(m.type==='login_result'){if(m.ok)setLoginStatus(m.message||'Login successful.');else setLoginStatus(m.message||'Login failed.')}
-    else if(m.type==='auth_failed'){setLoginStatus(m.message||'Login failed.');S.scanning=false;render()}
-    else if(m.type==='scan_started')setLoginStatus('Scanning for your phone...');
-    else if(m.type==='checkpoint')applyCheckpoint(m.checkpoint);
-    else if(m.type==='logout'){S.user=null;S.userName=null;S.method=null;render()}}}};
+   else if(m.type==='login_result'){
+    if(m.ok){if(m.session_token)S.token=m.session_token;if(m.gender)applyTheme(m.gender);setLoginStatus(m.message||'Login successful.')}
+    else setLoginStatus(m.message||'Login failed.');
+   }
+   else if(m.type==='auth_failed'){setLoginStatus(m.message||'Login failed.');S.scanning=false;render()}
+   else if(m.type==='scan_started')setLoginStatus('Scanning for your phone...');
+   else if(m.type==='checkpoint')applyCheckpoint(m.checkpoint);
+   else if(m.type==='checkpoint_saved'){/* checkpoint write confirmed */}
+   else if(m.type==='history_list'&&m.request_id===S.histReq){
+    S.histLoading=false;
+    const items=Array.isArray(m.items)?m.items:[];
+    S.hist=m.offset?S.hist.concat(items):items;
+    S.histOffset=(m.offset||0)+items.length;
+    S.histTotal=Number.isFinite(m.total)?m.total:S.hist.length;
+    render();
+   }
+   else if(m.type==='history_added'&&m.record){
+    if(!S.hist.some(h=>String(h.id)===String(m.record.id)))S.hist.unshift(m.record);
+    S.histTotal=Math.max(S.histTotal+1,S.hist.length);
+    S.histOffset++;render();
+   }
+   else if(m.type==='history_detail'&&m.request_id===S.histReq){
+    S.histDetail=m.record;render();
+   }
+   else if(m.type==='profile_updated'&&m.profile){
+    S.userName=m.profile.name||S.userName;
+    applyTheme(m.profile.gender);
+   }
+   else if(m.type==='auth_required'){
+    S.token=null;clearHistory();setLoginStatus(m.message||'Please sign in again.');render();
+   }
+   else if(m.type==='history_error')setLoginStatus(m.message||'Activity was not saved.');
+   else if(m.type==='logout'){
+    S.user=null;S.userName=null;S.method=null;S.token=null;clearHistory();render();
+   }
+  }
+ }};
 function setCtx(c){if(LIB[c]){S.ctx=c;S.i=0;S.pos=0;render();saveCheckpoint()}}
 function setLoginStatus(text){const el=$('#loginStatus');if(el)el.textContent=text||''}
+
+/* ---- Face ID and Bluetooth ---- */
 async function startFace(enroll){
  if(!ws||ws.readyState!==1){setLoginStatus('Connect to the WebSocket server first (Dev panel → Connect).');return}
  setLoginStatus(enroll?'Look at the camera, then capture to register your face.':'Look at the camera, then capture to log in.');
- try{faceStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'}});
+ try{
+  faceStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'}});
   const v=$('#faceVideo');if(v){v.srcObject=faceStream;v.classList.add('show');v.dataset.enroll=enroll?'1':'';await v.play()}
-  $('#faceActions').style.display='flex';$('#faceName').style.display=enroll?'block':'none'}
- catch(e){setLoginStatus('Camera unavailable: '+e.message)}
+  const a=$('#faceActions');if(a)a.style.display='flex';
+  const n=$('#faceName');if(n)n.style.display=enroll?'block':'none';
+  const g=$('#faceGender');if(g)g.style.display=enroll?'block':'none';
+ }catch(e){setLoginStatus('Camera unavailable: '+e.message)}
 }
-function stopFace(){if(faceStream)faceStream.getTracks().forEach(t=>t.stop());faceStream=null;const v=$('#faceVideo');if(v){v.srcObject=null;v.classList.remove('show')};const a=$('#faceActions');if(a)a.style.display='none'}
+function stopFace(){
+ if(faceStream)faceStream.getTracks().forEach(t=>t.stop());
+ faceStream=null;
+ const v=$('#faceVideo');if(v){v.srcObject=null;v.classList.remove('show')}
+ const a=$('#faceActions');if(a)a.style.display='none';
+}
 function captureFace(){
  const v=$('#faceVideo');if(!v||!v.videoWidth){setLoginStatus('Camera is still starting. Try again.');return}
  const canvas=document.createElement('canvas');canvas.width=640;canvas.height=480;
@@ -167,96 +310,158 @@ function captureFace(){
  const image=canvas.toDataURL('image/jpeg',0.85);
  const enroll=!!v.dataset.enroll;
  setLoginStatus(enroll?'Registering face...':'Checking face...');
- bridge.send(enroll?{type:'face_enroll',name:$('#faceName').value.trim()||'New user',image}:{type:'face_login',image});
+ const genderEl=$('#faceGender');
+ bridge.send(enroll
+  ?{type:'face_enroll',name:($('#faceName').value.trim()||'New user'),gender:genderEl?genderEl.value:'male',image}
+  :{type:'face_login',image});
  stopFace();
 }
-function act(id){const g=gx(id);if(!g)return;
+async function bt(){
+ if(ws&&ws.readyState===1){
+  setLoginStatus('Scanning for your phone (about 10 seconds)...');
+  S.scanning=true;render();bridge.send({type:'bluetooth_scan'});
+  setTimeout(()=>{S.scanning=false;render()},11000);
+  return;
+ }
+ setLoginStatus('Bluetooth identity requires the WebSocket scanner service.');
+}
+
+/* ---- player actions ---- */
+function act(id){
+ const g=gx(id);if(!g)return;
  if(id==='play')S.play=!S.play;
  if(id==='next'){S.i++;S.pos=0}
  if(id==='prev'){S.i=Math.max(0,S.i-1);S.pos=0}
  if(id==='volup')S.vol=Math.min(100,S.vol+10);
  if(id==='voldown')S.vol=Math.max(0,S.vol-10);
- S.hist.unshift([id,'Today, '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})]);
- bridge.send({type:'action',id,track:trk()[0],volume:S.vol});saveCheckpoint();
- render();
+ bridge.send({type:'action',id,track:trk()[0],volume:S.vol});
+ recordActivity(id);saveCheckpoint();render();
  if(S.sound)beep();
  const f=document.createElement('div');f.className='fb';
- f.innerHTML=`<div class="ok">✓</div><h1>${g[1]}</h1><p class="mut">Gesture recognized</p><div class="chip">Command sent successfully</div><p class="mut" style="margin-top:40px;font-size:11px">Closes automatically</p>`;
- document.body.append(f);setTimeout(()=>f.remove(),1500)}
+ f.innerHTML=`<div class="ok">✓</div><h1>${esc(g[1])}</h1><p class="mut">Gesture recognized</p><div class="chip">Command sent successfully</div><p class="mut" style="margin-top:40px;font-size:11px">Closes automatically</p>`;
+ document.body.append(f);setTimeout(()=>f.remove(),1500);
+}
 function beep(){try{const a=new AudioContext(),o=a.createOscillator();o.connect(a.destination);o.frequency.value=660;o.start();o.stop(a.currentTime+.08)}catch{}}
 async function getStream(){if(stream)return true;try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'}});return true}catch{return false}}
 function stopStream(){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null}
-async function camToggle(){if(S.cam){S.cam=false;stopStream()}else if(await getStream())S.cam=true;else alert('Camera unavailable or permission denied.');
- const o=$('#camOverlay'),v=o.querySelector('video');o.classList.toggle('show',S.cam);v.srcObject=S.cam?stream:null;render()}
-async function bt(){
- if(ws&&ws.readyState===1){setLoginStatus('Scanning for your phone (about 10 seconds)...');S.scanning=true;render();bridge.send({type:'bluetooth_scan'});setTimeout(()=>{S.scanning=false;render()},11000);return}
- try{const d=await navigator.bluetooth.requestDevice({acceptAllDevices:true});applyUser({id:d.name||d.id,name:d.name||d.id,method:'bluetooth'})}
- catch(e){setLoginStatus('Bluetooth unavailable: '+e.message)}
+async function camToggle(){
+ if(S.cam){S.cam=false;stopStream()}else if(await getStream())S.cam=true;else alert('Camera unavailable or permission denied.');
+ const o=$('#camOverlay'),v=o.querySelector('video');o.classList.toggle('show',S.cam);v.srcObject=S.cam?stream:null;render();
 }
+
 /* ---- templates ---- */
-const scr=(cls,body,tab,wide)=>`<div class="shell dark">${tab?tabs(tab):''}<main class="scr"><div class="in${wide?' wide':''}">${body}</div></main></div>`;
+const scr=(body,tab,wide)=>`<div class="shell">${tab?tabs(tab):''}<main class="scr"><div class="in${wide?' wide':''}">${body}</div></main></div>`;
 const tabs=a=>`<nav class="tabs" aria-label="Main"><div class="brand">✋ Touchless</div>${[['home','⌂','Home'],['gestures','✋','Gestures'],['history','◷','History'],['settings','⚙','Settings']].map(t=>`<button data-j="${t[0]}" class="${a===t[0]?'on':''}"><i>${t[1]}</i>${t[2]}</button>`).join('')}</nav>`;
 const back=t=>`<button class="back" data-j="${t}" aria-label="Back">←</button>`;
-const mrow=(i,t,s,j)=>`<button class="row" data-j="${j}"><span class="ico">${i}</span><span class="grow"><b>${t}</b><span>${s}</span></span><span class="chev">›</span></button>`;
+const mrow=(i,t,s,j)=>`<button class="row" data-j="${j}"><span class="ico">${i}</span><span class="grow"><b>${esc(t)}</b><span>${esc(s)}</span></span><span class="chev">›</span></button>`;
 const tog=(k,t,s)=>`<div class="row"><span class="grow"><b>${t}</b>${s?`<span>${s}</span>`:''}</span><button class="sw ${S[k]?'on':''}" data-t="${k}" role="switch" aria-checked="${!!S[k]}" aria-label="${t}"></button></div>`;
-const gcs=(f)=>G.map(g=>f(g)).join('');
+const gcs=f=>G.map(g=>f(g)).join('');
 const fmt=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
-const pl=(t,big)=>`<div class="card"><div style="display:flex;gap:16px;align-items:center">${big?'':`<div class="art" style="width:110px;height:110px;font-size:48px;background:${t[3]}">${t[2]}</div>`}<div class="grow"><p class="mut">Now playing${S.user?' · '+S.user:''}</p><h2 style="margin:2px 0">${t[0]}</h2><p class="mut">${t[1]}</p></div></div><div class="bar" style="margin-top:20px"><i id="bar" style="width:${S.pos/2}%"></i></div><div class="tm"><span id="tl">${fmt(S.pos)}</span><span>3:20</span></div>
+const pl=(t,big)=>`<div class="card"><div style="display:flex;gap:16px;align-items:center">${big?'':`<div class="art" style="width:110px;height:110px;font-size:48px;background:${t[3]}">${t[2]}</div>`}<div class="grow"><p class="mut">Now playing${S.user?' · '+esc(S.userName||S.user):''}</p><h2 style="margin:2px 0">${esc(t[0])}</h2><p class="mut">${esc(t[1])}</p></div></div><div class="bar" style="margin-top:20px"><i style="width:${S.pos/2}%"></i></div><div class="tm"><span>${fmt(S.pos)}</span><span>3:20</span></div>
 <div class="ctl"><button data-act="prev" aria-label="Previous">⏮</button><button class="pl" data-act="play" aria-label="Play or pause">${S.play?'❚❚':'▶'}</button><button data-act="next" aria-label="Next">⏭</button></div>
 <div style="display:flex;gap:10px;align-items:center">🔈<input type="range" min="0" max="100" value="${S.vol}" data-vol aria-label="Volume"><span class="mut">${S.vol}%</span></div>
-<p class="sec">Context playlist</p><div>${Object.keys(LIB).map(c=>`<button class="chip ${c===S.ctx?'':'off'}" style="${c===S.ctx?'':'background:var(--b);color:var(--m)'};margin-right:6px" data-ctx="${c}">${c}</button>`).join('')}</div></div>`;
+<p class="sec">Context playlist</p><div>${Object.keys(LIB).map(c=>`<button class="chip ${c===S.ctx?'':'off'}" style="margin-right:6px" data-ctx="${c}">${c}</button>`).join('')}</div></div>`;
+
 const V={
-splash:()=>scr('light',`<div class="ctr" style="display:flex;flex-direction:column;flex:1"><div class="logo">✋</div><h1>Touchless Media<br>Controller</h1><p class="mut" style="margin-top:12px">Control your favorite media with simple, natural hand gestures.</p><div class="dots"><b></b><b></b><b></b></div><button class="btn" data-j="camera">Get started</button><p class="mut" style="margin-top:10px">Hands-free. Simple. Private.</p></div>`),
-camera:()=>scr('light',`<div class="ctr" style="display:flex;flex-direction:column;flex:1"><div class="ico" style="width:110px;height:110px;border-radius:50%;font-size:44px;margin:40px auto 20px">📷</div><h1>Camera Access</h1><p class="mut" style="margin:10px 0 20px">We use your camera to recognize hand gestures during playback.</p><div class="note" style="margin:0 0 auto;text-align:left">🛡<span><b style="color:var(--t)">Privacy first</b><br>Designed for on-device processing. No video recordings are stored.</span></div><button class="btn" data-a="allow">Allow camera access</button><button class="btn g" data-j="service">Not now</button></div>`),
-service:()=>scr('light',`${back(S.setup?'camera':'settings')}<h2>Choose a media service</h2><p class="mut" style="margin:8px 0 18px">Connect your favorite app to control playback without touching your phone.</p>${SV.map(s=>`<button class="row" data-sv="${s[0]}"><span class="ico" style="background:${s[2]};color:#fff;font-weight:700">${s[1]}</span><span class="grow"><b>${s[0]}</b></span><span class="chev">›</span></button>`).join('')}<p class="mut" style="margin-top:auto;text-align:center;font-size:11px">Availability of media controls depends on the selected service and device.</p>`,S.setup?null:'settings'),
-guide:()=>scr('light',`${back('service')}<h2 style="text-align:center">Gesture Guide</h2><p class="mut" style="text-align:center;margin:8px 0 16px">Learn these simple gestures to control your media without touching the screen.</p><div class="grid">${gcs(g=>`<div class="gc"><i>${g[3]}</i>${g[1]}<small>${g[2]}</small></div>`)}</div><div class="note">ⓘ Keep your hand in view and move slowly.</div><button class="btn" data-j="login">Sign in to continue</button>`),
-login:()=>scr('light',`${back('guide')}<div class="ctr" style="display:flex;flex-direction:column;flex:1"><div class="login-ico">🔐</div><h2>Sign in</h2><p class="mut" style="margin:8px 0 14px">Use your face or your nearby phone. Your last checkpoint is restored automatically.</p>
-${S.user?`<div class="note acct">Signed in as <b>${S.userName||S.user}</b> via ${S.method||'unknown'}. <button class="btn g" data-a="logout">Sign out</button></div>`:''}
-<input id="faceName" class="login-name" placeholder="Your name (Face ID registration)">
-<video id="faceVideo" class="face-live" autoplay playsinline muted></video>
-<p id="loginStatus" class="login-status"></p>
-<div id="faceActions" style="display:none;gap:8px;justify-content:center;flex-wrap:wrap"><button class="btn" data-a="faceCapture">Capture</button><button class="btn g" data-a="faceCancel">Cancel</button></div>
-<button class="btn" data-a="faceLogin">🔑 Continue with Face ID</button>
-<button class="btn g" data-a="faceEnroll">Register my face</button>
-<button class="btn g" data-a="bt">📶 ${S.scanning?'Scanning for phone...':'Continue with Bluetooth'}</button>
-<button class="btn g" data-j="home">Skip for now</button>
-</div>`),
-home:()=>{const t=trk();return scr('dark',`<div style="display:flex;justify-content:space-between;align-items:center"><h2>Hands-free controller</h2><button data-j="camset" aria-label="Camera settings">⚙</button></div><div class="sts"><span class="chip ${S.cam?'':'off'}">● ${S.cam?'Camera active':'Camera off'}</span></div>
-<div class="two">${pl(t)}<div><button class="btn ${S.cam?'':'g'}" data-a="camtoggle" aria-pressed="${S.cam}">📷 ${S.cam?'Close camera':'Open camera'}</button><p class="sec">Gestures</p><div class="grid">${gcs(g=>`<button class="gc" data-act="${g[0]}"><i>${g[3]}</i>${g[1]}<small>${g[2]}</small></button>`)}</div></div></div>`,'home',true)},
-playing:()=>{const t=trk();return scr('dark',`<div class="two"><div class="art" style="width:100%;aspect-ratio:1;max-height:60vh;font-size:clamp(60px,12vw,120px);background:${t[3]}">${t[2]}</div>${pl(t,true)}</div>`,'home',true)},
-gestures:()=>scr('light',`${back('home')}<h2>Gesture Settings</h2><p class="sec">Recognized gestures</p>${G.map(g=>`<button class="row" data-act="${g[0]}"><span class="ico">${g[3]}</span><span class="grow"><b>${g[1]}</b><span>${g[2]}</span></span><span class="chev">›</span></button>`).join('')}<div class="note">ⓘ Tap a gesture to review or change its assigned action.</div>`,'gestures'),
-camset:()=>scr('light',`${back('home')}<h2>Camera Settings</h2><p class="sec">Detection preferences</p>${mrow('📷','Camera','Front-facing camera','camset')}<div class="row" style="display:block"><div style="display:flex;justify-content:space-between"><b style="font-size:14px">Detection sensitivity</b><span class="mut">${S.sens<34?'Low':S.sens<67?'Medium':'High'}</span></div><input type="range" min="0" max="100" value="${S.sens}" data-sens aria-label="Detection sensitivity"><div class="tm"><span>Less sensitive</span><span>More sensitive</span></div></div>${tog('track','Show hand tracking')}${tog('sound','Gesture feedback sound')}${tog('perf','Performance mode','Improves detection on lower-end devices.')}<div class="note">🛡 Camera processing is designed to remain on your device.</div>`),
-error:()=>scr('dark',`<div class="ctr" style="display:flex;flex-direction:column;flex:1"><div class="ok bad" style="margin-top:40px">⚠</div><h1 style="margin-top:18px">Hand not detected</h1><p class="mut" style="margin-top:8px">We cannot see a clear hand in the frame.</p><ul class="ck"><li>Make sure your hand is visible</li><li>Move into better lighting</li><li>Adjust your distance from the camera</li></ul><button class="btn" data-j="home" style="margin-top:auto">Try again</button><button class="btn g" data-j="guide">View tips</button></div>`),
-history:()=>scr('light',`<h2>Gesture History</h2><p class="sec">TODAY</p>${S.hist.slice(0,8).map(h=>{const g=gx(h[0]);return mrow(g[3],g[1],h[1],'history')}).join('')}<div class="note">🛡 Gesture history stays on this device.</div>`,'history'),
-settings:()=>scr('light',`<h2>Settings</h2>${mrow('♫','Connected Service',S.svc||'Not connected','service')}<p class="sec">PREFERENCES</p>${mrow('✋','Gesture Settings','Customize your commands','gestures')}${mrow('📷','Camera Settings','Detection & privacy','camset')}<button class="row" data-a="bt"><span class="ico">ᛒ</span><span class="grow"><b>Nearby user (Bluetooth)</b><span>${S.user?'Identified: '+S.user:'Scan to identify you'}</span></span><span class="chev">›</span></button>${mrow('👤','Account',S.user?(S.userName||S.user)+' · '+S.method:'Sign in / Face ID / Bluetooth','login')}${mrow('⚙','General','App preferences','settings')}${mrow('ⓘ','About','Version & help','settings')}`,'settings'),
+ splash:()=>scr(`<div class="ctr" style="display:flex;flex-direction:column;flex:1"><div class="logo">✋</div><h1>Touchless Media<br>Controller</h1><p class="mut" style="margin-top:12px">Control your favorite media with simple, natural hand gestures.</p><div class="dots"><b></b><b></b><b></b></div><button class="btn" data-j="camera">Get started</button><p class="mut" style="margin-top:10px">Hands-free. Simple. Private.</p></div>`),
+ camera:()=>scr(`<div class="ctr" style="display:flex;flex-direction:column;flex:1"><div class="ico" style="width:110px;height:110px;border-radius:50%;font-size:44px;margin:40px auto 20px">📷</div><h1>Camera Access</h1><p class="mut" style="margin:10px 0 20px">We use your camera to recognize hand gestures during playback.</p><div class="note" style="margin:0 0 auto;text-align:left">🛡<span><b style="color:var(--t)">Privacy first</b><br>Designed for on-device processing. No video recordings are stored.</span></div><button class="btn" data-a="allow">Allow camera access</button><button class="btn g" data-j="service">Not now</button></div>`),
+ service:()=>scr(`${back(S.setup?'camera':'settings')}<h2>Choose a media service</h2><p class="mut" style="margin:8px 0 18px">Connect your favorite app to control playback without touching your phone.</p>${SV.map(s=>`<button class="row" data-sv="${esc(s[0])}"><span class="ico" style="background:${s[2]};color:#fff;font-weight:700">${s[1]}</span><span class="grow"><b>${esc(s[0])}</b></span><span class="chev">›</span></button>`).join('')}<p class="mut" style="margin-top:auto;text-align:center;font-size:11px">Availability of media controls depends on the selected service and device.</p>`),
+ guide:()=>scr(`${back('service')}<h2 style="text-align:center">Gesture Guide</h2><p class="mut" style="text-align:center;margin:8px 0 16px">Learn these simple gestures to control your media without touching the screen.</p><div class="grid">${gcs(g=>`<div class="gc"><i>${g[3]}</i>${g[1]}<small>${g[2]}</small></div>`)}</div><div class="note">ⓘ Keep your hand in view and move slowly.</div><button class="btn" data-j="login">Sign in to continue</button>`),
+ login:()=>scr(`${back('guide')}<div class="ctr" style="display:flex;flex-direction:column;flex:1"><div class="login-ico">🔐</div><h2>Sign in</h2><p class="mut" style="margin:8px 0 14px">Use your face or your nearby phone. Your theme, checkpoints and history are restored automatically.</p>
+ ${S.user?`<div class="note acct">Signed in as <b>${esc(S.userName||S.user)}</b> via ${esc(S.method||'unknown')}. <button class="btn g" data-a="logout">Sign out</button></div>`:''}
+ <input id="faceName" class="login-name" placeholder="Your name (Face ID registration)">
+ <select id="faceGender" class="login-name" aria-label="Gender for your profile theme"><option value="male">Male · Midnight theme</option><option value="female">Female · Aurora theme</option></select>
+ <video id="faceVideo" class="face-live" autoplay playsinline muted></video>
+ <p id="loginStatus" class="login-status"></p>
+ <div id="faceActions" style="display:none;gap:8px;justify-content:center;flex-wrap:wrap"><button class="btn" data-a="faceCapture">Capture</button><button class="btn g" data-a="faceCancel">Cancel</button></div>
+ <button class="btn" data-a="faceLogin">🔑 Continue with Face ID</button>
+ <button class="btn g" data-a="faceEnroll">Register my face</button>
+ <button class="btn g" data-a="bt">📶 ${S.scanning?'Scanning for phone...':'Continue with Bluetooth'}</button>
+ <button class="btn g" data-j="home">Skip for now</button>
+ </div>`),
+ home:()=>{const t=trk();return scr(`<div style="display:flex;justify-content:space-between;align-items:center"><h2>Hands-free controller</h2><button data-j="camset" aria-label="Camera settings">⚙</button></div><div class="sts"><span class="chip ${S.cam?'':'off'}">● ${S.cam?'Camera active':'Camera off'}</span></div>
+ <div class="two">${pl(t)}<div><button class="btn ${S.cam?'':'g'}" data-a="camtoggle" aria-pressed="${S.cam}">📷 ${S.cam?'Close camera':'Open camera'}</button><p class="sec">Gestures</p><div class="grid">${gcs(g=>`<button class="gc" data-act="${g[0]}"><i>${g[3]}</i>${g[1]}<small>${g[2]}</small></button>`)}</div></div></div>`,'home',true)},
+ playing:()=>{const t=trk();return scr(`<div class="two"><div class="art" style="width:100%;aspect-ratio:1;max-height:60vh;font-size:clamp(60px,12vw,120px);background:${t[3]}">${t[2]}</div>${pl(t,true)}</div>`,'home',true)},
+ gestures:()=>scr(`${back('home')}<h2>Gesture Settings</h2><p class="sec">Recognized gestures</p>${G.map(g=>`<button class="row" data-act="${g[0]}"><span class="ico">${g[3]}</span><span class="grow"><b>${g[1]}</b><span>${g[2]}</span></span><span class="chev">›</span></button>`).join('')}<div class="note">ⓘ Tap a gesture to review or change its assigned action.</div>`,'gestures'),
+ camset:()=>scr(`${back('home')}<h2>Camera Settings</h2><p class="sec">Detection preferences</p>${mrow('📷','Camera','Front-facing camera','camset')}<div class="row" style="display:block"><div style="display:flex;justify-content:space-between"><b style="font-size:14px">Detection sensitivity</b><span class="mut">${S.sens<34?'Low':S.sens<67?'Medium':'High'}</span></div><input type="range" min="0" max="100" value="${S.sens}" data-sens aria-label="Detection sensitivity"><div class="tm"><span>Less sensitive</span><span>More sensitive</span></div></div>${tog('track','Show hand tracking')}${tog('sound','Gesture feedback sound')}${tog('perf','Performance mode','Improves detection on lower-end devices.')}<div class="note">🛡 Camera processing is designed to remain on your device.</div>`),
+ error:()=>scr(`<div class="ctr" style="display:flex;flex-direction:column;flex:1"><div class="ok bad" style="margin-top:40px">⚠</div><h1 style="margin-top:18px">Hand not detected</h1><p class="mut" style="margin-top:8px">We cannot see a clear hand in the frame.</p><ul class="ck"><li>Make sure your hand is visible</li><li>Move into better lighting</li><li>Adjust your distance from the camera</li></ul><button class="btn" data-j="home" style="margin-top:auto">Try again</button><button class="btn g" data-j="guide">View tips</button></div>`),
+ history:()=>{
+  if(!S.user)return scr(`${back('settings')}<h2>Gesture History</h2><div class="empty">Sign in to see your own saved activities.</div><button class="btn" data-j="login">Sign in</button>`,'history');
+  const rows=S.hist.map(h=>{
+   const g=gx(h.action);
+   return `<button class="row" data-hist="${esc(h.id)}"><span class="ico">${g?g[3]:'◷'}</span><span class="grow"><b>${esc(h.label||(g?g[1]:h.action))}</b><span>${esc(h.track||'System media')} · ${esc(fmtDate(h.created_at))}</span></span><span class="chev">›</span></button>`;
+  }).join('');
+  const more=S.hist.length<S.histTotal?`<button class="btn g" data-a="moreHistory" ${S.histLoading?'disabled':''}>${S.histLoading?'Loading…':'Load more'}</button>`:'';
+  return scr(`<div class="history-meta"><h2>Gesture History</h2><span class="chip">${S.histTotal} activities</span></div><p class="mut" style="margin-bottom:12px">Only activities saved to <b>${esc(S.userName||S.user)}</b> are shown.</p>
+   ${!rows&&S.histLoading?'<div class="empty">Loading your history…</div>':''}
+   ${!rows&&!S.histLoading?'<div class="empty">No activities yet. Use a gesture to start your history.</div>':''}
+   ${rows}${more}<div class="note">🛡 History is stored on the server under your authenticated account.</div>`,'history');
+ },
+ historyDetail:()=>{
+  const h=S.histDetail;
+  if(!h)return scr(`${back('history')}<h2>Activity details</h2><div class="empty">This activity is no longer available.</div>`,'history');
+  const details=Object.entries(h.details||{}).map(([k,v])=>`<div class="row"><span class="grow"><b>${esc(k)}</b><span>${esc(v)}</span></span></div>`).join('');
+  return scr(`${back('history')}<h2>Activity details</h2><div class="card" style="margin-top:12px"><p class="mut">${esc(fmtDate(h.created_at))}</p><h2 style="margin:8px 0 14px">${esc(h.label||h.action)}</h2>
+   <div class="row"><span class="ico">♫</span><span class="grow"><b>Track</b><span>${esc(h.track||'System media')}</span></span></div>
+   <div class="row"><span class="ico">🔊</span><span class="grow"><b>Volume</b><span>${h.volume==null?'Not changed':esc(h.volume)+'%'} </span></span></div>
+   <p class="sec">MORE DETAILS</p>${details||'<p class="mut">No extra details were recorded.</p>'}</div>`,'history');
+ },
+ profile:()=>scr(`${back('settings')}<h2>Account & Appearance</h2>
+  <div class="card" style="margin-top:12px"><p class="mut">Signed in as</p><h2 style="margin-top:4px">${S.user?esc(S.userName||S.user):'Not signed in'}</h2><p class="mut" style="margin-top:6px">Theme: <b id="themeMeta">${esc(THEMES[S.gender].label)}</b></p></div>
+  <p class="sec">PROFILE THEME</p>
+  ${Object.entries(THEMES).map(([key,t])=>`<button class="theme-card ${S.gender===key?'on':''}" data-gender="${key}"><span class="theme-dot"></span><span class="grow"><b>${esc(t.label)}</b><span>${esc(t.hint)}</span></span><span>${t.icon}</span></button>`).join('')}
+  <p class="mut" style="margin-top:12px">Your theme is applied automatically from your profile when you sign in.</p>
+  ${S.user?'<button class="btn g" data-a="logout">Sign out</button>':'<button class="btn" data-j="login">Sign in</button>'}`,'settings'),
+ settings:()=>scr(`<h2>Settings</h2>${mrow('♫','Connected Service',S.svc||'Not connected','service')}<p class="sec">PREFERENCES</p>${mrow('✋','Gesture Settings','Customize your commands','gestures')}${mrow('📷','Camera Settings','Detection & privacy','camset')}<button class="row" data-a="bt"><span class="ico">ᛒ</span><span class="grow"><b>Nearby user (Bluetooth)</b><span>${S.user?'Identified: '+esc(S.userName||S.user):'Scan to identify you'}</span></span><span class="chev">›</span></button>${mrow('👤','Account & Appearance',(S.user?esc(S.userName||S.user)+' · '+esc(S.method||''):'Sign in / theme')+' · '+THEMES[S.gender].label,'profile')}${mrow('ⓘ','About','Version & help','settings')}`,'settings'),
 };
+
 /* ---- router / events ---- */
 function go(r){if(r==='splash')S.setup=true;if(r==='home')S.setup=false;route=r;location.hash=r;render()}
-function render(){const p=$('#phone');p.innerHTML=V[route]();
- const j=$('#jump');if(!j.children.length)j.innerHTML=Object.keys(V).map(k=>`<button data-j="${k}">${k}</button>`).join('')}
-document.addEventListener('click',async e=>{const el=e.target.closest('[data-j],[data-a],[data-act],[data-sv],[data-t],[data-ctx]');if(!el)return;const d=el.dataset;
+function render(){
+ const p=$('#phone');p.innerHTML=V[route]();
+ const j=$('#jump');if(j&&!j.children.length)j.innerHTML=Object.keys(V).map(k=>`<button data-j="${k}">${k}</button>`).join('');
+}
+document.addEventListener('click',async e=>{
+ const el=e.target.closest('[data-j],[data-a],[data-act],[data-sv],[data-t],[data-ctx],[data-gender],[data-hist]');if(!el)return;const d=el.dataset;
  if(d.j)go(d.j);
  else if(d.sv){S.svc=d.sv;go(S.setup?'guide':'settings')}
  else if(d.act)act(d.act);
  else if(d.ctx)setCtx(d.ctx);
  else if(d.t){S[d.t]=!S[d.t];bridge.send({type:'settings',sensitivity:S.sens,handTracking:S.track,performance:S.perf});render()}
+ else if(d.gender){
+  applyTheme(d.gender);
+  if(S.token)bridge.send({type:'profile_update',session_token:S.token,gender:d.gender,request_id:++S.req});
+  else setLoginStatus('Sign in to save this theme to your profile.');
+ }
+ else if(d.hist){
+  S.histDetail=S.hist.find(h=>String(h.id)===d.hist)||null;go('historyDetail');
+  if(S.token&&S.histDetail)bridge.send({type:'history_detail',session_token:S.token,id:d.hist,request_id:++S.histReq});
+ }
  else if(d.a==='allow'){if(await getStream())stopStream();go('service')}
  else if(d.a==='camtoggle')camToggle();
  else if(d.a==='faceLogin')startFace(false);
  else if(d.a==='faceEnroll')startFace(true);
  else if(d.a==='faceCapture')captureFace();
  else if(d.a==='faceCancel'){stopFace();setLoginStatus('Cancelled.')}
- else if(d.a==='demoFarah')applyUser({id:'demo-farah',name:'Farah',method:'demo'});
  else if(d.a==='bt')bt();
  else if(d.a==='logout')logout();
- ;});
+ else if(d.a==='moreHistory')loadHistory(false);
+});
 document.addEventListener('input',e=>{const t=e.target;
- if('vol' in t.dataset){S.vol=+t.value;t.nextElementSibling.textContent=S.vol+'%';saveCheckpoint()}
- if('sens' in t.dataset){S.sens=+t.value;t.closest('.row').querySelector('.mut').textContent=S.sens<34?'Low':S.sens<67?'Medium':'High';bridge.send({type:'settings',sensitivity:S.sens})}});
+ if('vol' in t.dataset){S.vol=+t.value;const out=t.nextElementSibling;if(out)out.textContent=S.vol+'%';saveCheckpoint()}
+ if('sens' in t.dataset){S.sens=+t.value;const row=t.closest('.row');if(row){const label=row.querySelector('.mut');if(label)label.textContent=S.sens<34?'Low':S.sens<67?'Medium':'High'}bridge.send({type:'settings',sensitivity:S.sens})}
+});
 document.addEventListener('keydown',e=>{if(['INPUT','SELECT'].includes(e.target.tagName))return;const g=G.find(x=>x[4]===e.key);if(g){e.preventDefault();act(g[0])}});
-$('#sim').innerHTML=G.map(g=>`<button data-act="${g[0]}">${g[3]} ${g[1]}</button>`).join('');
+const sim=$('#sim');if(sim)sim.innerHTML=G.map(g=>`<button data-act="${g[0]}">${g[3]} ${g[1]}</button>`).join('');
 $('#wsb').onclick=()=>bridge.connect($('#wsu').value);
-window.addEventListener('beforeunload',()=>{if(S.user&&ws&&ws.readyState===1)ws.send(JSON.stringify({type:'checkpoint_save',user_id:S.user,checkpoint:snapshot()}))});
-setInterval(()=>{if(S.play&&(route==='home'||route==='playing')){S.pos=(S.pos+1)%200;const b=$('#bar');if(b){b.style.width=S.pos/2+'%';$('#tl').textContent=fmt(S.pos)}}},1000);
-route=location.hash.slice(1);if(!V[route])route='splash';render();
+window.addEventListener('beforeunload',()=>{if(S.token&&ws&&ws.readyState===1)ws.send(JSON.stringify({type:'checkpoint_save',session_token:S.token,checkpoint:snapshot()}))});
+setInterval(()=>{if(S.play&&(route==='home'||route==='playing')){S.pos=(S.pos+1)%200;const b=$('.bar i');if(b){b.style.width=S.pos/2+'%';const tl=$('.tm span');if(tl)tl.textContent=fmt(S.pos)}}},1000);
+
+/* Theme is cached for the loading screen; the authenticated profile is the
+   source of truth and overwrites this as soon as login completes. */
+const remembered=localStorage.getItem('touchless_last_theme');
+applyTheme(remembered||'male',false);
+route=location.hash.slice(1);if(!V[route])route='splash';
+render();
+bridge.connect($('#wsu').value);
 </script></body></html>

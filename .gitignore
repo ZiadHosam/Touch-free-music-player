@@ -13,3 +13,7 @@ __pycache__/
 
 # Temporary files
 *.log
+
+# Runtime user data (created on first run)
+touchless_users.db*
+checkpoints/

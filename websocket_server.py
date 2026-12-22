@@ -1,35 +1,56 @@
 """WebSocket hub for the touch-free media player.
 
-Besides relaying gestures, the server now owns the identity flow:
+Owns identity, authenticated sessions and per-user activity history.
 
-* ``face_enroll`` / ``face_login`` -> recognition runs in a worker thread
-* ``bluetooth_scan``               -> forwarded to bluetooth_scanner.py
-* ``checkpoint_save`` / request    -> per-user state in checkpoints/<id>.json
+Session rules
+-------------
+* Face/Bluetooth login is resolved by backend code only.
+* A successful login mints a random ``session_token`` bound to the requesting
+  WebSocket connection.
+* History/checkpoint/profile endpoints derive ``user_id`` from that token.  A
+  ``user_id`` supplied by the browser is always ignored.
+
+Protocol updates are documented in ``interface.html``.
 """
 
 import asyncio
 import json
+import secrets
 
 from websockets.asyncio.server import serve
 
+import database
 import face_auth
 import user_profiles
 
 connected_clients = set()
+scanner_sockets = set()
+bluetooth_waiters = set()
+
+# session_token -> {"user_id": str, "websocket": connection}
+sessions = {}
+# websocket connection -> session_token
+socket_sessions = {}
 
 # Messages that are simply relayed to the other components.
 FORWARD_TYPES = {
     "gesture",
-    "user",
     "context",
     "landmarks",
     "nohand",
-    "bluetooth_scan",
     "auth_failed",
     "scan_started",
-    "logout",
-    "checkpoint",
 }
+
+VALID_ACTIONS = {"play", "next", "prev", "volup", "voldown"}
+ACTION_LABELS = {
+    "play": "Play / Pause",
+    "next": "Next song",
+    "prev": "Previous song",
+    "volup": "Volume up",
+    "voldown": "Volume down",
+}
+VALID_CONTEXTS = {"focus", "workout", "chill"}
 
 
 async def send_json(websocket, data):
@@ -51,44 +72,87 @@ async def broadcast(data, sender=None, include_sender=False):
     return sent
 
 
-def build_user_message(user_id, profile, method, checkpoint=None):
+def issue_session(websocket, user_id):
+    """Bind an authenticated user to this WebSocket and return a new token."""
+    previous = socket_sessions.pop(websocket, None)
+    if previous:
+        sessions.pop(previous, None)
+    token = secrets.token_urlsafe(32)
+    sessions[token] = {"user_id": str(user_id), "websocket": websocket}
+    socket_sessions[websocket] = token
+    return token
+
+
+def clear_session(websocket):
+    token = socket_sessions.pop(websocket, None)
+    if token:
+        sessions.pop(token, None)
+
+
+def authenticated_user(websocket, data=None):
+    """Return the server-derived user id, or None when not authenticated."""
+    token = (data or {}).get("session_token") or socket_sessions.get(websocket)
+    record = sessions.get(token)
+    if not record or record.get("websocket") is not websocket:
+        return None
+    return record.get("user_id")
+
+
+def sanitise_details(value):
+    if not isinstance(value, dict):
+        return {}
+    return {
+        str(key)[:40]: str(item)[:200]
+        for key, item in list(value.items())[:10]
+    }
+
+
+def build_user_message(user_id, profile, method, checkpoint=None, session_token=None):
     return {
         "type": "user",
         "id": str(user_id),
         "name": profile.get("name", str(user_id)),
-        "context": profile.get("context"),
+        "gender": database.normalise_gender(profile.get("gender")),
+        "context": profile.get("context", "workout"),
         "method": method,
-        "checkpoint": checkpoint if checkpoint is not None else user_profiles.load_checkpoint(user_id),
+        "session_token": session_token,
+        "checkpoint": checkpoint
+        if checkpoint is not None
+        else user_profiles.load_checkpoint(user_id),
     }
 
 
-async def announce_login(websocket, user_id, method, include_sender=True, receipt=None):
-    """Persist the login and tell every UI which user just came back."""
-    profiles = user_profiles.load_profiles()
-    profile = profiles.get(str(user_id))
+async def announce_login(websocket, user_id, method, receipt=None):
+    """Persist the login, mint a session and send it only to this connection."""
+    profile = user_profiles.get_profile(str(user_id))
     if profile is None:
         profile = {"user_id": str(user_id), "name": str(user_id), "context": "workout"}
 
     user_profiles.touch_login(user_id, method)
-    message = build_user_message(user_id, profile, method)
-    await broadcast(message, sender=websocket, include_sender=include_sender)
+    token = issue_session(websocket, user_id)
+    message = build_user_message(
+        user_id, profile, method, session_token=token
+    )
+    await send_json(websocket, message)
 
+    result = {
+        "type": "login_result",
+        "ok": True,
+        "id": str(user_id),
+        "name": profile.get("name", str(user_id)),
+        "gender": database.normalise_gender(profile.get("gender")),
+        "method": method,
+        "session_token": token,
+        "checkpoint": message["checkpoint"],
+    }
     if receipt:
-        receipt_message = {
-            "type": "login_result",
-            "ok": True,
-            "id": str(user_id),
-            "name": profile.get("name", str(user_id)),
-            "method": method,
-            "checkpoint": message["checkpoint"],
-        }
-        receipt_message.update(receipt)
-        await send_json(websocket, receipt_message)
+        result.update(receipt)
+    await send_json(websocket, result)
 
     print(f"User logged in: {profile.get('name')} ({user_id}) via {method}")
 
 
-def enroll_face(name, image, user_id=None):
+def enroll_face(name, image, user_id=None, gender=None):
     """Create or update a profile with a new face signature."""
     signature = face_auth.extract_signature(image)
     profiles = user_profiles.load_profiles()
@@ -110,11 +174,16 @@ def enroll_face(name, image, user_id=None):
         profiles[key] = {
             "user_id": key,
             "name": (name or f"User {key}").strip(),
+            "gender": database.normalise_gender(gender),
             "context": "workout",
+            "bluetooth_names": [],
+            "bluetooth_addresses": [],
         }
 
     profiles[key]["face_signature"] = signature
     profiles[key]["name"] = (name or profiles[key].get("name") or f"User {key}").strip()
+    if gender:
+        profiles[key]["gender"] = database.normalise_gender(gender)
     user_profiles.save_profiles(profiles)
     return key, profiles[key]
 
@@ -141,6 +210,11 @@ async def handle_client(websocket):
             message_type = data.get("type")
 
             try:
+                if message_type == "register" and data.get("role") == "bluetooth_scanner":
+                    scanner_sockets.add(websocket)
+                    print("Bluetooth scanner registered.")
+                    continue
+
                 if message_type == "face_enroll":
                     try:
                         user_id, profile = await asyncio.to_thread(
@@ -148,16 +222,13 @@ async def handle_client(websocket):
                             data.get("name"),
                             data.get("image"),
                             data.get("user_id"),
+                            data.get("gender"),
                         )
                         await announce_login(
                             websocket,
                             user_id,
                             "face",
-                            include_sender=True,
-                            receipt={
-                                "ok": True,
-                                "message": "Face registered. You are logged in.",
-                            },
+                            receipt={"message": "Face registered. You are logged in."},
                         )
                         print(profile.get("name"), "enrolled for face login.")
                     except Exception as error:
@@ -180,9 +251,7 @@ async def handle_client(websocket):
                                 websocket,
                                 user_id,
                                 "face",
-                                include_sender=True,
                                 receipt={
-                                    "ok": True,
                                     "message": "Face recognized",
                                     "score": round(score, 4),
                                 },
@@ -212,40 +281,247 @@ async def handle_client(websocket):
                             },
                         )
 
-                elif message_type == "user":
-                    # Usually sent by bluetooth_scanner.py: add the saved checkpoint
-                    # before passing it on so the UI can restore the session.
-                    user_id = str(data.get("id", ""))
-                    profiles = user_profiles.load_profiles()
-                    profile = profiles.get(user_id)
-                    if profile:
-                        data["name"] = data.get("name") or profile.get("name")
-                        data["context"] = data.get("context") or profile.get("context")
-                    method = data.get("method") or "bluetooth"
-                    data["method"] = method
-                    data["checkpoint"] = user_profiles.load_checkpoint(user_id)
-                    if profile:
-                        user_profiles.touch_login(user_id, method)
+                elif message_type == "bluetooth_scan":
+                    bluetooth_waiters.add(websocket)
                     await broadcast(data, sender=websocket)
 
-                elif message_type == "checkpoint_save":
-                    user_id = str(data.get("user_id") or "")
-                    path = user_profiles.save_checkpoint(user_id, data.get("checkpoint"))
-                    await send_json(
-                        websocket,
-                        {"type": "checkpoint_saved", "user_id": user_id, "ok": bool(path)},
-                    )
+                elif message_type == "user":
+                    # Only the Bluetooth scanner process may announce a user.
+                    if websocket not in scanner_sockets:
+                        await send_json(
+                            websocket,
+                            {
+                                "type": "auth_required",
+                                "for": "user",
+                                "message": "Only the Bluetooth scanner can announce a user.",
+                            },
+                        )
+                        continue
 
-                elif message_type == "checkpoint_request":
-                    user_id = str(data.get("user_id") or "")
+                    user_id = str(data.get("id") or "")
+                    profile = user_profiles.get_profile(user_id)
+                    if not profile:
+                        await send_json(
+                            websocket,
+                            {
+                                "type": "auth_failed",
+                                "method": "bluetooth",
+                                "message": "Unknown Bluetooth user.",
+                            },
+                        )
+                        continue
+
+                    method = "bluetooth"
+                    user_profiles.touch_login(user_id, method)
+                    targets = [
+                        client
+                        for client in bluetooth_waiters
+                        if client in connected_clients
+                    ]
+                    bluetooth_waiters.clear()
+                    for target in targets:
+                        token = issue_session(target, user_id)
+                        await send_json(
+                            target,
+                            build_user_message(
+                                user_id, profile, method, session_token=token
+                            ),
+                        )
+                        await send_json(
+                            target,
+                            {
+                                "type": "login_result",
+                                "ok": True,
+                                "id": str(user_id),
+                                "name": profile.get("name", user_id),
+                                "gender": database.normalise_gender(
+                                    profile.get("gender")
+                                ),
+                                "method": method,
+                                "session_token": token,
+                            },
+                        )
+                    print(f"Bluetooth login: {profile.get('name')} ({user_id})")
+
+                elif message_type in ("checkpoint_save", "checkpoint_request"):
+                    user_id = authenticated_user(websocket, data)
+                    if not user_id:
+                        await send_json(
+                            websocket,
+                            {
+                                "type": "auth_required",
+                                "for": message_type,
+                                "message": "Sign in again to save your session.",
+                            },
+                        )
+                        continue
+
+                    if message_type == "checkpoint_save":
+                        path = user_profiles.save_checkpoint(
+                            user_id, data.get("checkpoint")
+                        )
+                        await send_json(
+                            websocket,
+                            {
+                                "type": "checkpoint_saved",
+                                "user_id": user_id,
+                                "ok": bool(path),
+                            },
+                        )
+                    else:
+                        await send_json(
+                            websocket,
+                            {
+                                "type": "checkpoint",
+                                "user_id": user_id,
+                                "checkpoint": user_profiles.load_checkpoint(user_id),
+                            },
+                        )
+
+                elif message_type == "history_list":
+                    user_id = authenticated_user(websocket, data)
+                    if not user_id:
+                        await send_json(
+                            websocket,
+                            {
+                                "type": "auth_required",
+                                "for": "history_list",
+                                "message": "Sign in to view your history.",
+                            },
+                        )
+                        continue
+                    try:
+                        limit = int(data.get("limit", 20))
+                        offset = int(data.get("offset", 0))
+                    except (TypeError, ValueError):
+                        limit, offset = 20, 0
+                    items, total = database.list_history(user_id, limit, offset)
                     await send_json(
                         websocket,
                         {
-                            "type": "checkpoint",
+                            "type": "history_list",
+                            "items": items,
+                            "total": total,
+                            "limit": limit,
+                            "offset": offset,
                             "user_id": user_id,
-                            "checkpoint": user_profiles.load_checkpoint(user_id),
+                            "request_id": data.get("request_id"),
                         },
                     )
+
+                elif message_type == "history_detail":
+                    user_id = authenticated_user(websocket, data)
+                    if not user_id:
+                        await send_json(
+                            websocket,
+                            {
+                                "type": "auth_required",
+                                "for": "history_detail",
+                                "message": "Sign in to view activity details.",
+                            },
+                        )
+                        continue
+                    try:
+                        history_id = int(data.get("id"))
+                    except (TypeError, ValueError):
+                        history_id = -1
+                    await send_json(
+                        websocket,
+                        {
+                            "type": "history_detail",
+                            "id": history_id,
+                            "record": database.get_history(user_id, history_id),
+                            "request_id": data.get("request_id"),
+                        },
+                    )
+
+                elif message_type == "history_add":
+                    user_id = authenticated_user(websocket, data)
+                    if not user_id:
+                        await send_json(
+                            websocket,
+                            {
+                                "type": "auth_required",
+                                "for": "history_add",
+                                "message": "Sign in to save activity.",
+                            },
+                        )
+                        continue
+                    action = str(data.get("action") or "")
+                    if action not in VALID_ACTIONS:
+                        await send_json(
+                            websocket,
+                            {
+                                "type": "history_error",
+                                "message": "Unknown activity.",
+                                "request_id": data.get("request_id"),
+                            },
+                        )
+                        continue
+
+                    volume = data.get("volume")
+                    try:
+                        volume = int(volume) if volume is not None else None
+                    except (TypeError, ValueError):
+                        volume = None
+                    if volume is not None:
+                        volume = max(0, min(100, volume))
+
+                    record = database.add_history(
+                        user_id,
+                        action,
+                        label=ACTION_LABELS[action],
+                        track=str(data.get("track") or "")[:200] or None,
+                        volume=volume,
+                        details=sanitise_details(data.get("details")),
+                    )
+                    await send_json(
+                        websocket,
+                        {
+                            "type": "history_added",
+                            "record": record,
+                            "request_id": data.get("request_id"),
+                        },
+                    )
+
+                elif message_type == "profile_update":
+                    user_id = authenticated_user(websocket, data)
+                    if not user_id:
+                        await send_json(
+                            websocket,
+                            {
+                                "type": "auth_required",
+                                "for": "profile_update",
+                                "message": "Sign in to change your appearance.",
+                            },
+                        )
+                        continue
+                    changes = {}
+                    if "gender" in data:
+                        changes["gender"] = database.normalise_gender(data.get("gender"))
+                    if "name" in data:
+                        changes["name"] = str(data.get("name") or "").strip()[:80]
+                    if data.get("context") in VALID_CONTEXTS:
+                        changes["context"] = data.get("context")
+                    profile = database.update_profile(user_id, **changes)
+                    public_profile = {
+                        key: value
+                        for key, value in (profile or {}).items()
+                        if key in ("user_id", "name", "gender", "context")
+                    }
+                    await send_json(
+                        websocket,
+                        {
+                            "type": "profile_updated",
+                            "profile": public_profile,
+                            "request_id": data.get("request_id"),
+                        },
+                    )
+
+                elif message_type == "logout":
+                    clear_session(websocket)
+                    bluetooth_waiters.discard(websocket)
+                    await send_json(websocket, {"type": "logout"})
 
                 elif message_type in FORWARD_TYPES:
                     await broadcast(data, sender=websocket)
@@ -258,6 +534,9 @@ async def handle_client(websocket):
 
     finally:
         connected_clients.discard(websocket)
+        scanner_sockets.discard(websocket)
+        bluetooth_waiters.discard(websocket)
+        clear_session(websocket)
         print("Client disconnected!")
 
 
