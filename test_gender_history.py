@@ -239,13 +239,121 @@ class GenderHistoryTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_face_enroll_saves_selected_gender(self):
         with mock.patch.object(
-            websocket_server.face_auth, "extract_signature", return_value=[0.1, 0.2]
+            websocket_server.face_auth, "extract_signature", return_value=[0.1, 0.2] * 717
         ):
             user_id, profile = websocket_server.enroll_face(
                 "Casey", "image-data", gender="female"
             )
         self.assertEqual(profile["gender"], "female")
         self.assertEqual(database.get_user(user_id)["gender"], "female")
+
+    async def test_unknown_face_login_is_rejected(self):
+        with mock.patch.object(
+            websocket_server,
+            "login_with_face",
+            side_effect=lambda image: (None, 0.22, 0.30),
+        ):
+            socket = FakeWebSocket([{"type": "face_login", "image": "intruder"}])
+            await self.run_client(socket)
+        self.assertEqual(socket.of_type("login_result"), [])
+        self.assertEqual(socket.of_type("user"), [])
+        auth = socket.of_type("auth_failed")
+        self.assertEqual(len(auth), 1)
+        self.assertEqual(auth[0]["method"], "face")
+        self.assertIn("denied", auth[0]["message"].lower())
+
+    async def test_different_face_cannot_log_in_as_existing_user(self):
+        def strict_login(image):
+            if image == "face-A":
+                return "A", 0.02, 0.25
+            return None, 0.24, 0.26
+
+        with mock.patch.object(websocket_server, "login_with_face", side_effect=strict_login):
+            user_a = FakeWebSocket([{"type": "face_login", "image": "face-A"}])
+            intruder = FakeWebSocket([{"type": "face_login", "image": "face-B"}])
+            await self.run_client(user_a)
+            await self.run_client(intruder)
+
+        self.assertEqual(user_a.of_type("login_result")[0]["id"], "A")
+        self.assertEqual(intruder.of_type("login_result"), [])
+        self.assertEqual(intruder.of_type("user"), [])
+        self.assertEqual(intruder.of_type("auth_failed")[0]["method"], "face")
+
+    async def test_enroll_rejects_face_already_owned_by_other_user(self):
+        profiles = user_profiles.load_profiles()
+        profiles["A"]["face_signature"] = [0.0] * 1434
+        profiles["B"]["face_signature"] = [1.0] * 1434
+        user_profiles.save_profiles(profiles)
+
+        with mock.patch.object(
+            websocket_server.face_auth, "extract_signature", return_value=[0.0] * 1434
+        ), mock.patch.object(
+            websocket_server.face_auth, "find_duplicate_face", return_value=("A", 0.01)
+        ):
+            socket = FakeWebSocket([
+                {"type": "face_enroll", "name": "Intruder", "gender": "male", "image": "img"}
+            ])
+            await self.run_client(socket)
+
+        self.assertEqual(socket.of_type("login_result"), [])
+        failed = socket.of_type("auth_failed")
+        self.assertEqual(len(failed), 1)
+        self.assertIn("already registered", failed[0]["message"].lower())
+        users = database.all_users()
+        self.assertEqual(set(users.keys()), {"A", "B"})
+
+    async def test_client_cannot_enroll_face_for_other_account(self):
+        profiles = user_profiles.load_profiles()
+        profiles["A"]["face_signature"] = [0.0] * 1434
+        profiles["B"]["face_signature"] = [1.0] * 1434
+        user_profiles.save_profiles(profiles)
+
+        with mock.patch.object(
+            websocket_server.face_auth, "extract_signature", return_value=[0.5] * 1434
+        ), mock.patch.object(
+            websocket_server.face_auth, "find_duplicate_face", return_value=(None, 9.0)
+        ):
+            socket = FakeWebSocket([
+                {"type": "face_login", "image": "A"},
+                {"type": "face_enroll", "name": "B", "user_id": "B", "image": "img"},
+            ])
+            await self.run_client(socket)
+
+        self.assertEqual(database.get_user("B")["face_signature"], [1.0] * 1434)
+        logins = socket.of_type("login_result")
+        self.assertTrue(all(m["id"] == "A" for m in logins))
+
+    async def test_logout_clears_session_and_blocks_private_data(self):
+        socket = FakeWebSocket([
+            {"type": "face_login", "image": "A"},
+            {"type": "history_add", "action": "play"},
+            {"type": "logout"},
+            {"type": "history_list", "limit": 20, "offset": 0},
+        ])
+        await self.run_client(socket)
+
+        self.assertEqual(len(socket.of_type("history_added")), 1)
+        self.assertEqual(len(socket.of_type("logout")), 1)
+        auth_required = socket.of_type("auth_required")
+        self.assertTrue(any(m.get("for") == "history_list" for m in auth_required))
+        items, total = database.list_history("A", 20, 0)
+        self.assertEqual(total, 1)
+
+    async def test_match_face_rejects_unknown_and_ambiguous(self):
+        import face_auth
+        profiles = {
+            "A": {"user_id": "A", "face_signature": [0.0] * 1434},
+            "B": {"user_id": "B", "face_signature": [0.2] * 1434},
+        }
+        user_id, score, second = face_auth.match_face([0.5] * 1434, profiles)
+        self.assertIsNone(user_id)
+        # Ambiguous: equally close to A and B.
+        amb = [0.1] * 1434
+        user_id2, score2, second2 = face_auth.match_face(amb, profiles)
+        self.assertIsNone(user_id2)
+        # Clear match.
+        user_id3, score3, second3 = face_auth.match_face([0.0] * 1434, profiles)
+        self.assertEqual(user_id3, "A")
 
 
 class ThemeConfigTests(unittest.TestCase):

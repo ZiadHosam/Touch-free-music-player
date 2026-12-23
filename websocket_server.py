@@ -152,36 +152,62 @@ async def announce_login(websocket, user_id, method, receipt=None):
     print(f"User logged in: {profile.get('name')} ({user_id}) via {method}")
 
 
-def enroll_face(name, image, user_id=None, gender=None):
-    """Create or update a profile with a new face signature."""
+def enroll_face(name, image, user_id=None, gender=None, allow_update_existing=False):
+    """Create or update a profile with a face signature.
+
+    Security rules:
+    - A new registration creates a NEW unique user_id; it never reuses an
+      existing account by name.
+    - A face that is already registered to a different account is rejected.
+    - An existing account's face can only be replaced when the caller is the
+      authenticated owner of that account (allow_update_existing=True).
+    """
     signature = face_auth.extract_signature(image)
     profiles = user_profiles.load_profiles()
 
     key = str(user_id) if user_id and str(user_id) in profiles else None
-    if key is None:
-        wanted = (name or "").strip().casefold()
-        key = next(
-            (
-                uid
-                for uid, profile in profiles.items()
-                if (profile.get("name") or "").strip().casefold() == wanted
-            ),
-            None,
-        )
 
     if key is None:
+        # New registration: block duplicate faces before creating an account.
+        duplicate_id, _score = face_auth.find_duplicate_face(signature, profiles)
+        if duplicate_id:
+            other = profiles.get(duplicate_id, {})
+            other_name = other.get("name") or f"User {duplicate_id}"
+            raise ValueError(
+                "This face is already registered to another account. "
+                "Use Face ID sign-in instead. "
+                f"(Matched existing profile: {other_name})"
+            )
+
         key = user_profiles.next_user_id(profiles)
         profiles[key] = {
             "user_id": key,
-            "name": (name or f"User {key}").strip(),
+            "name": (str(name).strip()[:80] or f"User {key}"),
             "gender": database.normalise_gender(gender),
             "context": "workout",
             "bluetooth_names": [],
             "bluetooth_addresses": [],
+            "face_signature": None,
         }
+    else:
+        if not allow_update_existing:
+            raise PermissionError("You cannot enroll a face for another account.")
+        # Re-enrollment for the same authenticated user: reject only if the new
+        # face belongs to a different user.
+        duplicate_id, _score = face_auth.find_duplicate_face(
+            signature, profiles, exclude_user_id=key
+        )
+        if duplicate_id:
+            raise ValueError(
+                "This face matches a different registered account. "
+                "A face can only belong to one user."
+            )
 
     profiles[key]["face_signature"] = signature
-    profiles[key]["name"] = (name or profiles[key].get("name") or f"User {key}").strip()
+    if name and str(name).strip():
+        profiles[key]["name"] = str(name).strip()[:80]
+    elif not profiles[key].get("name"):
+        profiles[key]["name"] = f"User {key}"
     if gender:
         profiles[key]["gender"] = database.normalise_gender(gender)
     user_profiles.save_profiles(profiles)
@@ -217,12 +243,17 @@ async def handle_client(websocket):
 
                 if message_type == "face_enroll":
                     try:
+                        authed_user = authenticated_user(websocket, data)
+                        # Never trust a client-supplied user_id. A logged-in user may
+                        # only re-enroll their own face; a logged-out user creates a
+                        # brand new account.
                         user_id, profile = await asyncio.to_thread(
                             enroll_face,
                             data.get("name"),
                             data.get("image"),
-                            data.get("user_id"),
+                            authed_user,
                             data.get("gender"),
+                            bool(authed_user),
                         )
                         await announce_login(
                             websocket,
@@ -231,13 +262,24 @@ async def handle_client(websocket):
                             receipt={"message": "Face registered. You are logged in."},
                         )
                         print(profile.get("name"), "enrolled for face login.")
-                    except Exception as error:
+                    except (ValueError, PermissionError) as error:
+                        print("Face enroll rejected:", error)
                         await send_json(
                             websocket,
                             {
                                 "type": "auth_failed",
                                 "method": "face",
                                 "message": str(error),
+                            },
+                        )
+                    except Exception as error:
+                        print("Face enroll error:", error)
+                        await send_json(
+                            websocket,
+                            {
+                                "type": "auth_failed",
+                                "method": "face",
+                                "message": "Face registration failed. Please try again.",
                             },
                         )
 
@@ -247,20 +289,23 @@ async def handle_client(websocket):
                             login_with_face, data.get("image")
                         )
                         if user_id:
+                            # Successful match is the ONLY path that creates a session.
                             await announce_login(
                                 websocket,
                                 user_id,
                                 "face",
-                                receipt={
-                                    "message": "Face recognized",
-                                    "score": round(score, 4),
-                                },
+                                receipt={"message": "Face recognized"},
                             )
                         else:
+                            print(
+                                "Face login rejected:",
+                                f"best={score:.4f}",
+                                f"second={second:.4f}",
+                            )
                             reason = (
-                                "No registered face matched. Register your face first."
+                                "No registered face found. Please register your face first."
                                 if second == float("inf")
-                                else f"Face did not match (score {score:.3f}). Try again."
+                                else "Face not recognized. Access denied."
                             )
                             await send_json(
                                 websocket,
@@ -268,16 +313,26 @@ async def handle_client(websocket):
                                     "type": "auth_failed",
                                     "method": "face",
                                     "message": reason,
-                                    "score": score,
                                 },
                             )
-                    except Exception as error:
+                    except ValueError as error:
+                        print("Face login rejected:", error)
                         await send_json(
                             websocket,
                             {
                                 "type": "auth_failed",
                                 "method": "face",
                                 "message": str(error),
+                            },
+                        )
+                    except Exception as error:
+                        print("Face login error:", error)
+                        await send_json(
+                            websocket,
+                            {
+                                "type": "auth_failed",
+                                "method": "face",
+                                "message": "Face verification failed. Please try again.",
                             },
                         )
 
@@ -521,6 +576,8 @@ async def handle_client(websocket):
                 elif message_type == "logout":
                     clear_session(websocket)
                     bluetooth_waiters.discard(websocket)
+                    # Reply only to this connection; other signed-in clients keep
+                    # their own sessions.
                     await send_json(websocket, {"type": "logout"})
 
                 elif message_type in FORWARD_TYPES:

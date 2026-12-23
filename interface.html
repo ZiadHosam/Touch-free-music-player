@@ -147,7 +147,7 @@ const THEMES={
 };
 const S={setup:true,svc:null,ctx:'workout',i:0,play:true,pos:64,vol:68,sens:50,
  track:true,sound:true,perf:false,cam:false,user:null,userName:null,method:null,
- gender:'male',token:null,scanning:false,req:0,
+ gender:'male',token:null,scanning:false,req:0,loginStatus:'',
  hist:[],histTotal:0,histOffset:0,histLoading:false,histReq:0,histDetail:null};
 const trk=()=>LIB[S.ctx][S.i%2],gx=id=>G.find(g=>g[0]===id);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -187,23 +187,34 @@ function applyCheckpoint(c){
  if(typeof c.service==='string'||c.service===null)S.svc=c.service;
  render();
 }
-function clearHistory(){S.hist=[];S.histTotal=0;S.histOffset=0;S.histDetail=null;S.histLoading=false}
+function clearHistory(){S.hist=[];S.histTotal=0;S.histOffset=0;S.histDetail=null;S.histLoading=false;S.histReq++}
+function clearUserState(){
+ S.user=null;S.userName=null;S.method=null;S.token=null;
+ S.svc=null;S.ctx='workout';S.i=0;S.play=true;S.pos=64;S.vol=68;S.sens=50;
+ S.track=true;S.sound=true;S.perf=false;
+ clearHistory();
+}
 function applyUser(m){
+ // A real login must include a server-issued session token.
+ if(!m||!m.id||!m.session_token){
+  setLoginStatus('Login failed: missing session token.');
+  return;
+ }
  const fresh=S.user!==m.id;
+ if(fresh)clearHistory();
  S.user=m.id;S.userName=m.name||m.id;S.method=m.method||S.method;
- S.token=m.session_token||S.token;
+ S.token=m.session_token;
  if(m.gender)applyTheme(m.gender);else applyTheme(S.gender,false);
  if(m.checkpoint)applyCheckpoint(m.checkpoint);else if(m.context)setCtx(m.context);
  if(fresh){
-  clearHistory();
   showWelcome(S.userName);
   if(route==='login'){route='home';location.hash='home'}
  }
- if(S.token)loadHistory(true);else render();
+ loadHistory(true);
 }
 function logout(){
  bridge.send({type:'logout',session_token:S.token});
- S.user=null;S.userName=null;S.method=null;S.token=null;clearHistory();
+ clearUserState();
  showWelcome('Goodbye');go('login');
 }
 
@@ -274,16 +285,16 @@ const bridge={send(o){if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))},
     applyTheme(m.profile.gender);
    }
    else if(m.type==='auth_required'){
-    S.token=null;clearHistory();setLoginStatus(m.message||'Please sign in again.');render();
+    clearUserState();setLoginStatus(m.message||'Please sign in again.');render();
    }
    else if(m.type==='history_error')setLoginStatus(m.message||'Activity was not saved.');
    else if(m.type==='logout'){
-    S.user=null;S.userName=null;S.method=null;S.token=null;clearHistory();render();
+    clearUserState();render();
    }
   }
  }};
 function setCtx(c){if(LIB[c]){S.ctx=c;S.i=0;S.pos=0;render();saveCheckpoint()}}
-function setLoginStatus(text){const el=$('#loginStatus');if(el)el.textContent=text||''}
+function setLoginStatus(text){S.loginStatus=text||'';const el=$('#loginStatus');if(el)el.textContent=S.loginStatus}
 
 /* ---- Face ID and Bluetooth ---- */
 async function startFace(enroll){
@@ -312,7 +323,7 @@ function captureFace(){
  setLoginStatus(enroll?'Registering face...':'Checking face...');
  const genderEl=$('#faceGender');
  bridge.send(enroll
-  ?{type:'face_enroll',name:($('#faceName').value.trim()||'New user'),gender:genderEl?genderEl.value:'male',image}
+  ?{type:'face_enroll',session_token:S.token,name:($('#faceName').value.trim()||'New user'),gender:genderEl?genderEl.value:'male',image}
   :{type:'face_login',image});
  stopFace();
 }
@@ -372,7 +383,7 @@ const V={
  <input id="faceName" class="login-name" placeholder="Your name (Face ID registration)">
  <select id="faceGender" class="login-name" aria-label="Gender for your profile theme"><option value="male">Male · Midnight theme</option><option value="female">Female · Aurora theme</option></select>
  <video id="faceVideo" class="face-live" autoplay playsinline muted></video>
- <p id="loginStatus" class="login-status"></p>
+ <p id="loginStatus" class="login-status">${esc(S.loginStatus||'')}</p>
  <div id="faceActions" style="display:none;gap:8px;justify-content:center;flex-wrap:wrap"><button class="btn" data-a="faceCapture">Capture</button><button class="btn g" data-a="faceCancel">Cancel</button></div>
  <button class="btn" data-a="faceLogin">🔑 Continue with Face ID</button>
  <button class="btn g" data-a="faceEnroll">Register my face</button>
