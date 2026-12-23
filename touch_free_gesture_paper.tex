@@ -1,0 +1,326 @@
+% Upload to Overleaf as the main document. Replace the author block.
+\documentclass[conference]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage{cite}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\definecolor{basegray}{HTML}{697580}
+\definecolor{hybridblue}{HTML}{17758A}
+\newcommand{\basebar}[1]{\textcolor{basegray}{\rule{#1mm}{2.5mm}}}
+\newcommand{\hybridbar}[1]{\textcolor{hybridblue}{\rule{#1mm}{2.5mm}}}
+
+\title{Extending the Reach of Touchless Media Control with YOLO-Assisted MediaPipe Hand Tracking}
+\author{\IEEEauthorblockN{Author Name(s)}
+\IEEEauthorblockA{Department, Institution\\City, Country\\Author email(s)}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+A webcam can follow a hand that it acquired nearby even when it struggles to find the same hand after the user steps back. This distinction matters in touchless media control, where users may start a gesture from across a room. We built a controller that combines MediaPipe Hands with a YOLO hand detector used as a fallback and an application-level region of interest that follows the most recent landmarks. The controller matches the index fingertip path against recorded gesture templates. We evaluated five gestures at 100, 150, and 300 cm, with YOLO and the tracking crop either both enabled or both disabled. Mean gesture accuracy changed from 96 to 92 percent at 100 cm, from 80 to 48 percent at 150 cm, and from 4 to 60 percent at 300 cm. At the farthest distance, all five gestures reached 60 percent with the combined configuration. These pilot results support the use of the joint pipeline at the longest tested distance while revealing a substantial loss at the intermediate distance. The saved results measure end-to-end recognition, so the influence of acquisition, tracking, and classification cannot be separated.
+\end{abstract}
+
+\begin{IEEEkeywords}
+hand gesture recognition, hand tracking, MediaPipe, YOLO, region of interest, touchless interaction
+\end{IEEEkeywords}
+
+\section{Introduction}
+A touchless music controller is useful only if it can see the hand where a person would naturally use it. At a desk, an ordinary webcam may see enough detail to follow a fingertip. Farther away, the hand occupies less of the image, and a command may begin without an existing track. A controller that works after the user has presented a hand close to the camera can still be frustrating when the user starts across the room. These are different tests of the same system.
+
+MediaPipe Hands distinguishes palm detection from landmark estimation. In video mode, it can use the previous landmarks to guide the next frame and invoke palm detection again when tracking is lost \cite{mediapipe}. In informal use of our prototype, moving an already tracked hand away from the camera sometimes preserved landmarks at distances where presenting the hand from scratch was difficult. This observation motivated an external fallback that could suggest a location for MediaPipe to examine. It also raised a practical question: once a distant hand is found, can the controller keep it in view long enough to recognize a full movement?
+
+Our prototype recognizes five commands using one RGB camera. Left and right swipes select the previous and next tracks, up and down swipes adjust volume, and a circle controls playback. In ordinary use the application sends accepted commands to a browser interface over a local WebSocket. Evaluation mode uses the recognition loop to compare predictions with prompts without depending on a browser responding to the command.
+
+The contribution is an implemented detection and tracking policy and a pilot evaluation across distances. YOLO localizes a candidate hand when MediaPipe misses, and an application-level crop follows recent landmarks after acquisition. The experiment compares that pair of additions with the MediaPipe-only configuration. The observed results depend strongly on distance, which is why we report the complete gesture-by-distance matrices rather than only a global mean.
+
+\section{Related Work}
+\subsection{Landmark-based touchless interaction}
+Putri et al.\ \cite{putri} use MediaPipe and OpenCV to recognize four directions from a webcam. Their system interprets hand landmark displacement and considers different lighting conditions. Our project shares the goal of translating a small set of visible movements into interface commands. We include a closed trajectory in the vocabulary and vary camera distance. The proposed intervention changes how the system localizes the hand before it interprets that trajectory.
+
+Li and Hsieh \cite{li} use MediaPipe keypoints and a Transformer for dynamic gesture recognition. Their vocabulary includes four directional swipes alongside other interaction gestures. A learned temporal classifier can exploit patterns across a sequence. Our controller uses a smaller template-based recognizer and can register examples directly from camera recordings. The comparison highlights separate ways to improve recognition: make the classifier better at interpreting a sequence, or give it a more continuous sequence to interpret.
+
+Yaseen et al.\ \cite{yaseen} compare benchmark datasets and pretrained models for vision-based dynamic hand gestures. That line of work clarifies why accuracy numbers depend on how an observation is defined. A supplied gesture sample and a live command attempt have different failure opportunities. In our case, a user making the expected gesture can still receive no output because the tracker loses the hand or cannot collect sufficient movement. The evaluation includes such timeouts in the recognition denominator.
+
+\subsection{Crops, keypoints, and detector integration}
+Andriyanov and Mikhailova \cite{andriyanov} combine MediaPipe and YOLO-Pose for gesture recognition, including tests that vary camera angle and gesture speed. In our pipeline, YOLO supplies a hand box on demand and MediaPipe estimates the landmarks from that region. A separate trajectory matcher assigns the gesture label. This places the YOLO stage on a recovery branch and allows it to be skipped on frames in which local tracking succeeds.
+
+Himamunanto et al.\ \cite{himamunanto} also combine MediaPipe Hands and YOLO in an interaction system. Their detector helps identify a visually marked controller hand when several hands are present. Their question is which of several visible hands to accept. Our experiment concerns a single tracked hand and the problem of acquiring or reacquiring it at a distance. The two designs put detection at different points because the failure they aim to address is different.
+
+Moryossef \cite{moryossef} studies hand region estimation in MediaPipe Holistic and evaluates crop predictions against annotated hand regions. The work illustrates that crop geometry can affect the landmark data available to a downstream system. Our crop starts from a hand-detector proposal or from recent hand landmarks. We score prompted commands rather than box overlap. Consequently, our results reflect the chain from camera input to gesture output and cannot quantify localization error. The published work motivates the design, but its metrics and vocabulary are not matched baselines for our distance experiment.
+
+\section{Proposed System}
+\subsection{Search order and landmark estimation}
+The camera frame is mirrored for interaction and converted to RGB. The implementation requests a resolution of $1280\times720$ pixels, subject to the camera and driver, and configures MediaPipe to track one hand. In the baseline, the application sends full camera frames to MediaPipe. MediaPipe still uses its own detector and internal tracking crops \cite{mediapipe}. The application ROI is a separate preprocessing step controlled by our toggle.
+
+With both additions enabled, the app first checks the current image inside the previous landmark region. If it cannot estimate a hand there, it tries MediaPipe on the full frame. If that fails, the application can invoke YOLO on the full image. A successful YOLO proposal yields a padded crop from the original camera frame, which is passed to MediaPipe for landmark estimation. The order is shown in Fig.~\ref{fig:pipeline}. A successful local crop bypasses the remaining steps. When multiple attempts are made, the crop from the old location and the crop from YOLO are both sampled from the original frame.
+
+\begin{figure}[t]
+\centering
+\small
+\setlength{\fboxsep}{6pt}
+\begin{tabular}{c}
+\fbox{\parbox[c]{0.83\columnwidth}{\centering
+\textbf{1. Try the prior hand region}\\
+Crop the current frame using recent landmarks}}\\
+$\downarrow$ \, if unavailable or no landmarks\\
+\fbox{\parbox[c]{0.83\columnwidth}{\centering
+\textbf{2. Try the full frame}\\
+Run MediaPipe without the application crop}}\\
+$\downarrow$ \, if no landmarks\\
+\fbox{\parbox[c]{0.83\columnwidth}{\centering
+\textbf{3. Try a fresh YOLO hand proposal}\\
+Crop around the box and retry MediaPipe}}\\[4pt]
+$\Downarrow$ \, after the first successful landmark estimate\\[4pt]
+\fbox{\parbox[c]{0.83\columnwidth}{\centering
+Map landmarks back to the full frame, update\\
+the tracking region, and sample the fingertip}}
+\end{tabular}
+\caption{Search order with YOLO and the application ROI enabled.}
+\label{fig:pipeline}
+\end{figure}
+
+\subsection{Crop geometry and tracking continuity}
+A landmark-driven square is centered on the extremes of the hand landmarks. For a region spanning $b_w$ by $b_h$ pixels, its side length is determined by
+\begin{equation}
+s=\min\!\left(W,H,\max\!\left(s_{\min},k\max(b_w,b_h)\right)\right),
+\label{eq:crop}
+\end{equation}
+where $W$ and $H$ are the frame dimensions. The square is shifted inside the image boundaries when necessary. The current tracking crop uses $k=2.2$ and the YOLO crop uses $k=1.8$ with the detector's box dimensions as the span. Both use a minimum side of 192 pixels, subject to the frame size. The same minimum can make the two crops equal in size for a distant hand. Their main difference is the source of the location.
+
+YOLO supplies a location computed from the current image. A tracking ROI uses known landmark coordinates from an earlier image to look in the same area of the current image. If MediaPipe succeeds, the app refreshes the coordinates, so the crop follows the hand. On a miss it may retry the last region on later frames, with a limit of 15 consecutive ROI misses, even as it attempts to recover on the full frame. The pixels are fresh each time. Retaining coordinates is useful when a short occlusion or a momentary prediction failure does not reflect substantial movement.
+
+A tighter box makes the hand occupy a larger share of the model input. It also gives a user less room to move between adjacent frames. A wider crop preserves that room but includes more background. Padding and the minimum side encode that trade-off. The crop cannot recreate image detail lost to blur, distance, or occlusion.
+
+\subsection{Implementation parameters}
+Table~\ref{tab:settings} lists the current implementation values relevant to replicating the detector path. The YOLO model input and the camera request describe different steps. YOLO sees an input prepared for its ONNX graph, while the crop sent to MediaPipe is extracted from the original frame using the mapped box. These values support reproduction of the current software. The archived accuracy files do not confirm their exact values at run time.
+
+\begin{table}[t]
+\centering
+\caption{Current 2.4 detector and trajectory parameters.}
+\label{tab:settings}
+\begin{tabular}{@{}lp{0.46\columnwidth}@{}}
+\toprule
+Parameter & Value or rule\\
+\midrule
+Camera request & $1280\times720$ pixels\\
+Hand model & YOLOv8n hand model, ONNX\\
+YOLO score threshold & 0.35\\
+Fallback cadence & Every eligible frame\\
+Crop padding factors & 2.2 tracking, 1.8 YOLO\\
+Minimum crop side & 192 pixels, bounded by frame\\
+Tracking ROI retention & Up to 15 consecutive crop misses\\
+Automatic sampling interval & At least 0.03 s between samples\\
+Gesture end & 0.45 s without significant movement\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The application also has an optional contrast enhancement step for the YOLO crop and a separate zoomed inset for inspection. The inset can show the current tracked hand at a tighter scale than the detector input. It is a debugging view. The coordinates passed to recognition come from the inference path and are mapped into the full frame. This separation matters when inspecting recordings. Changes in the inset's zoom can look like abrupt motion without representing any displacement in the sampled sequence. A jump in the estimated landmark itself, by contrast, can enter the path.
+
+\subsection{From crop landmarks to a command}
+Landmarks estimated on a crop are expressed relative to the crop. For a crop with origin $(u,v)$ and dimensions $(w,h)$, normalized coordinates $(x_c,y_c)$ become
+\begin{equation}
+(x_f,y_f)=
+\left(\frac{u+w x_c}{W},\frac{v+h y_c}{H}\right).
+\label{eq:map}
+\end{equation}
+Thus, a change in crop size or position does not itself move a fixed fingertip in the gesture coordinate system. A change can still affect the path if the landmark estimator predicts a different point from the newly cropped image.
+
+The recognizer collects the $x$ and $y$ coordinates of index fingertip landmark 8 as one stroke. The current code can smooth accepted positions and reject a large isolated fingertip excursion relative to an index knuckle. A movement threshold starts automatic capture, and a short idle interval ends it. An optional hand-size scaling step reduces the fixed movement requirement for small apparent hands. Paths with too few points or insufficient range are rejected before template matching. This means that classification success depends on obtaining useful landmarks through enough of the movement.
+
+DollarPy compares the captured path against stored examples using a point-cloud recognizer \cite{pdollar}. Its similarity score describes the selected geometric match. A high score can still accompany a wrong label, particularly for opposite swipes that cover nearly the same line. The current implementation uses dominant start-to-end displacement to exclude the opposite direction for sufficiently straight strokes. Closed paths remain eligible for shape matching. These downstream checks are separate from hand detection, and their errors can contribute to the distance results.
+
+\section{Dataset Description}
+\subsection{Reference gesture library}
+The active reference dataset is the project's \texttt{gesture\_templates.jsonl} file. Each line contains a gesture label and an ordered array of fingertip points. A point stores $x$, $y$, and a stroke identifier. The data are organized by recording window. Examples of one gesture remain separate trajectories even when they share a label, so comparison is possible against several ways to perform the same command. The manual recorder uses a 1.5-second window and requires at least ten points before saving. A window can include lead-in or return motion, which can affect its value as a template.
+
+Table~\ref{tab:dataset} inventories the active file. There are 150 windows, with 30 examples for each of the five gestures. Length varies considerably, particularly for left and right swipes. Counts of points reflect stored coordinate samples and are not counts of independent gestures. Using points as the unit of dataset size would give disproportionate weight to the two horizontal swipes. A whole window is the appropriate unit for both this inventory and the reference comparison.
+
+\begin{table}[t]
+\centering
+\caption{Active reference library. Points are stored coordinate samples.}
+\label{tab:dataset}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Gesture & Windows & Points & Points/window \\
+\midrule
+Swipe left  & 30 & 20,108 & 22--925 \\
+Swipe right & 30 & 13,807 & 23--581 \\
+Swipe up    & 30 & 690    & 23 \\
+Swipe down  & 30 & 635    & 10--23 \\
+Circle      & 30 & 678    & 16--23 \\
+\midrule
+Total       & 150 & 35,918 & 10--925 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The template library is used for recognition by example. Neither MediaPipe nor the external YOLO detector is trained on these stored coordinates in the application. The hand detector is loaded from an existing YOLOv8n ONNX model, and MediaPipe provides the landmark estimator. The inventory describes the dataset currently available in the repository. The evaluation CSVs do not store a hash of the active template library, so its exact state during either recorded session cannot be established from the results alone.
+
+The reference library contains examples of motion in image coordinates. For a horizontal swipe, the primary directional cue is the ordering of positions along the horizontal axis. For a vertical swipe, it is the corresponding change in height. For Circle, a useful example contains a closed or nearly closed path rather than just an arc. Directions refer to the mirrored view shown to the operator. If the mirror convention changed between reference recording and testing, left and right could disagree even when localization quality stayed the same.
+
+A recording can preserve unwanted movement alongside useful variation. Returning to the starting point within the window can turn a swipe into a path with a reversal. A long window can also contain repeated positions. Point-cloud resampling changes how the path is sampled, but it cannot determine which part of a large reversal the operator intended. Recording a consistent template library and freezing it across comparisons makes the tracking intervention easier to evaluate. Replacing templates midway through the experiment would introduce another plausible cause for a change in accuracy.
+
+\subsection{Evaluation data}
+The evaluation dataset consists of two accuracy matrices, one per tested configuration. Each has five gesture rows and three distance columns at 100, 150, and 300 cm. The expected class is supplied by the on-screen prompt. The camera processes the movement as it happens, which makes successful acquisition and tracking part of the task. A trial can therefore fail even when the participant performs the requested gesture.
+
+The matrices store aggregate percentages. They contain neither trajectories nor individual predictions, and they omit participant identifiers, environment variables, and exact trial counts. There is no recorded participant-level split or basis for measuring generalization to a new user. The 150 reference windows should not be read as a count of evaluation trials. The reference library describes what the classifier can match. The result matrices describe the observed performance of the application on prompted actions.
+
+\section{Experiments}
+\subsection{Two recorded configurations}
+Condition A runs MediaPipe with the application-level ROI and YOLO fallback both disabled. Condition B enables both. In either case, MediaPipe performs landmark estimation, and the application maps the accepted path to the same gesture vocabulary. The files \texttt{yolo\_roi\_off.csv} and \texttt{yolo\_roi\_on.csv} represent these complete settings. Table~\ref{tab:conditions} summarizes the comparison.
+
+\begin{table}[t]
+\centering
+\caption{Settings represented by the two saved sessions.}
+\label{tab:conditions}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Component & A: Both off & B: Both on\\
+\midrule
+MediaPipe hand landmarks & On & On\\
+Application tracking ROI & Off & On\\
+YOLO fallback & Off & On\\
+Gesture vocabulary & Five classes & Five classes\\
+Distances (cm) & 100, 150, 300 & 100, 150, 300\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+This settings comparison does not identify the independent effect of either addition. In particular, turning the ROI off while retaining YOLO, or turning YOLO off while retaining the ROI, would answer different questions. The software allows both settings, but the corresponding results are unavailable. The saved files also do not include the state of every optional filter or capture camera and lighting settings. For those reasons, this is a pilot comparison of two operating modes rather than a fully controlled factorial experiment.
+
+\subsection{Trial procedure}
+The 2.4 evaluation interface presents a gesture and target hand-to-camera distance. Its current interface provides a three-second countdown before a gesture and ten seconds to reposition when distance changes. The trial allows up to five seconds for a prediction. The operator positions their hand at the displayed distance and performs the prompted movement. An accepted prediction or timeout completes the trial and advances the schedule. The interface can pause and resume without adding an incomplete gesture to the results. These timings describe the software protocol. The archived matrices do not provide an independent record of the exact timing of the two sessions.
+
+The default schedule includes five repeats for each gesture at a distance. The command-line option allows this count to vary. The observed values occur in 20-point increments, which is compatible with five repeats. It does not establish the exact denominator. For example, accuracy of 60 percent could represent three of five trials or six of ten. We report the observed percentages and avoid reconstructing trial counts or estimating confidence intervals from the default configuration.
+
+\subsection{Accuracy and aggregation}
+For a gesture $g$ at distance $d$ in condition $m$, the software calculates
+\begin{equation}
+A_{g,d,m}=100\frac{C_{g,d,m}}{N_{g,d,m}},
+\end{equation}
+where $C$ counts predictions matching the prompt and $N$ counts completed trials. A wrong label or a completed timeout contributes to the denominator. An interrupted attempt that never reaches an outcome does not count as a completed trial. The exporter writes zero for a combination with no completed trials, as well as for a tested combination with no correct output. The saved matrices cannot distinguish those cases on their own.
+
+We summarize a distance using the arithmetic mean of its five stored gesture accuracies,
+\begin{equation}
+\overline{A}_{d,m}=\frac{1}{5}\sum_{g=1}^{5} A_{g,d,m}.
+\end{equation}
+This macro-average gives every command equal weight. It is not necessarily the same as a pooled trial success rate if cell denominators differ. The comparison uses percentage-point differences so that the small baseline at 300 cm does not inflate the apparent improvement through a relative ratio. An overall descriptive mean across distances is included to show what is lost by collapsing the distance dimension.
+
+\subsection{Distance as a test variable}
+Hand-to-camera separation can be measured with a tape, but it is only a proxy for apparent hand size. Two people at the same distance can occupy different numbers of pixels because of hand size, orientation, lens field of view, or image resolution. A user can also extend an arm or lean during a swipe. Labeling the distance in centimeters is meaningful for describing the intended operating position, while recording the projected palm span would make the visual difficulty easier to compare across cameras and participants.
+
+For an optical system with fixed focal length, projected size is approximately inversely proportional to distance when orientation stays similar. A hand at 300 cm can therefore appear roughly a third as wide as the same hand at 100 cm. This is a geometric expectation, not a measured image size for these sessions. It explains why a distance sweep tests more than the geometry of the drawn gesture. It changes the sampling of fingertip features and can change whether each frame yields any landmarks at all.
+
+The app's size-scaled movement thresholds and crop preprocessing address different stages. Scaling a displacement can let a smaller-looking swipe pass a movement test after landmarks have been found. It cannot provide coordinates for a frame that has no detected hand. Applying YOLO before landmark estimation targets that earlier failure. A test that reports only gesture recognition captures the combined consequences of the two stages.
+
+\section{Experimental Results}
+Table~\ref{tab:matrix} presents every stored cell, and Fig.~\ref{fig:accuracy} shows the macro-average for each distance. The direction of the difference changes across distances. The combined system provides its strongest result where the baseline is weakest, while the intermediate-distance result favors the baseline.
+
+\begin{table*}[t]
+\centering
+\caption{Recorded accuracy (\%). A disables both YOLO and the application ROI. B enables both. Differences are in percentage points.}
+\label{tab:matrix}
+\begin{tabular}{@{}lrrrrrrrrr@{}}
+\toprule
+& \multicolumn{3}{c}{100 cm} & \multicolumn{3}{c}{150 cm} & \multicolumn{3}{c}{300 cm}\\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}\cmidrule(l){8-10}
+Gesture & A & B & $\Delta$ & A & B & $\Delta$ & A & B & $\Delta$\\
+\midrule
+Swipe left  & 80  & 80  & 0   & 80  & 80  & 0   & 0  & 60 & +60\\
+Swipe right & 100 & 100 & 0   & 60  & 40  & $-20$ & 0 & 60 & +60\\
+Swipe up    & 100 & 100 & 0   & 100 & 100 & 0   & 0  & 60 & +60\\
+Swipe down  & 100 & 100 & 0   & 100 & 20  & $-80$ & 0 & 60 & +60\\
+Circle      & 100 & 80  & $-20$ & 60 & 0 & $-60$ & 20 & 60 & +40\\
+\midrule
+Macro mean  & 96  & 92  & $-4$ & 80 & 48 & $-32$ & 4 & 60 & +56\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure}[t]
+\centering
+\small
+\begin{tabular}{@{}ll@{\hspace{4pt}}rl@{}}
+\toprule
+Distance & Setting & Accuracy & \\
+\midrule
+100 cm & Both off & 96\% & \basebar{38.4}\\
+       & Both on  & 92\% & \hybridbar{36.8}\\[2pt]
+150 cm & Both off & 80\% & \basebar{32}\\
+       & Both on  & 48\% & \hybridbar{19.2}\\[2pt]
+300 cm & Both off &  4\% & \basebar{1.6}\\
+       & Both on  & 60\% & \hybridbar{24}\\
+\bottomrule
+\end{tabular}
+\caption{Macro-average recognition accuracy with a common 0--100\% bar scale.}
+\label{fig:accuracy}
+\end{figure}
+
+\subsection{Near and intermediate distances}
+At 100 cm, four of the five gesture accuracies are identical between settings. Swipe Left is 80 percent in both. Swipe Right, Swipe Up, and Swipe Down are 100 percent in both. Circle changes from 100 to 80 percent and explains the four-point decrease in the mean. The results offer little reason to prefer the additional processing path at this distance if recognition accuracy is the only criterion.
+
+At 150 cm, Swipe Left and Swipe Up are unchanged. Swipe Right decreases by 20 points, Swipe Down by 80, and Circle by 60. The larger decline is concentrated in two commands. Since Swipe Up remains at 100 percent while Swipe Down drops to 20 percent, the outcome calls for looking at the paths and predicted labels on a repeat run. Possible explanations include the hand moving outside the crop, a partial trajectory, or a wrong match despite a usable track. The evidence does not distinguish these mechanisms. This is the clearest counterexample to describing the combined pipeline as an improvement at all distances.
+
+\subsection{Farthest distance}
+At 300 cm, the baseline records zero for the four swipes and 20 percent for Circle. Under the combined mode, every gesture reaches 60 percent. Each swipe rises by 60 points and Circle rises by 40. The gain is distributed across the command vocabulary. Recovering only one gesture would leave most of the media interface inaccessible from that position.
+
+The result is consistent with the intended design. When initial localization is difficult, YOLO can provide a candidate hand location, while the ROI can make subsequent frames easier to follow once landmarks are available. A gesture needs several useful samples over time, so both stages can plausibly contribute. The result directly shows more correct outputs under the combined setting. It does not show how many frames YOLO rescued or how much of the gain came from longer uninterrupted tracks.
+
+The equally weighted mean of all fifteen cells is 60.0 percent with both additions disabled and 66.7 percent with both enabled. The 6.7-point difference is a compact description of the two matrices, but it averages together effects of opposite sign. A system used mainly at 150 cm would face a different trade-off from one used mainly at 300 cm. The choice of test distances and how they are weighted should reflect where users actually stand.
+
+\section{System Performance and Discussion}
+\subsection{Acquisition, tracking, and classification}
+Initial acquisition is the first localization of a hand with no usable prior position. Reacquisition is the return of landmarks after loss. Tracking continuity is the ability to keep producing landmarks once a hand is found. These three behaviors are relevant to the controller because recognition needs an ordered path through the movement. A tracker that finds the hand late may provide a plausible path for only the final part of a swipe.
+
+The term \emph{YOLO-assisted hand acquisition and reacquisition} describes the design choice. It is not the name of a metric in the experiment. The performance endpoint is successful command recognition. A return of landmarks after occlusion, a completion timeout with a partial trajectory, and a wrong match after a clean trajectory can be meaningful diagnostic events while yielding the same accuracy result. Combining them into one endpoint is appropriate for asking whether a user command works, but it leaves the engineering diagnosis open.
+
+\subsection{Compute and responsiveness}
+The implementation loads its YOLO model once and invokes inference only after the earlier MediaPipe paths fail and the fallback cadence permits it. A successful ROI check can avoid a full-frame retry and a YOLO call. With frequent ROI misses, frames can require a local pass, a full-frame pass, YOLO, and another landmark attempt. Whether the overall pipeline saves computation depends on which branch is taken and the cost of each branch on the hardware in use.
+
+The current camera view reports live frames per second and YOLO calls per 100 frames. These two measures answer different questions. The first measures throughput including capture, processing, and display. The second counts actual calls to the detector, including detections that return no useful hand. A low call rate need not imply a high frame rate if another stage dominates. A frame rate average can also hide occasional slow frames when the fallback fires. The archived accuracy matrices contain no timing or call counts, so we make no quantitative claim about speedup or computational savings.
+
+\subsection{Interpreting a completed trial}
+The application distinguishes between recognizing a command, measuring its latency, and triggering playback. During evaluation, a correctly labeled prediction is sufficient for a successful trial. During ordinary operation, feedback and media state can also affect usability. A missed Next Track command leaves playback unchanged, whereas a wrong Volume Up command changes a different control. The matrix treats both as incorrect. This is appropriate for comparing recognition coverage, although it cannot characterize the practical cost of each error.
+
+In particular, the archived matrices lack trials in which the user makes no command. They say little about whether background movement would cause unintended activation. A controller with a permissive threshold might obtain more correct responses during prompted trials and produce more false activations between them. For a deployment decision, a repeat experiment could include ordinary hand motion, rests, and deliberate pauses as background intervals. Counting false activations per minute in those intervals would complement the five-command accuracy rather than changing its denominator.
+
+\subsection{Limitations and next measurements}
+The reported experiment has one matrix per setting. Without repeat sessions, raw trial outcomes, and exact denominators, it cannot quantify repeatability or uncertainty. Without recording participant identity, lighting, exposure, and gesture order, it cannot separate the pipeline from the effects of changes between live runs. The mixed short- and long-range results are a reason to repeat the comparison with consistent settings rather than to choose one mode for every environment.
+
+A follow-up can use all four settings formed by switching YOLO and the application ROI independently. The same template snapshot, camera position, gesture vocabulary, and threshold settings should be held fixed. Repetition across separately recorded sessions would allow the order of modes and distances to be varied. A first protocol should start at the target distance with no prior tracked hand. A second should establish tracking, briefly hide the hand, and measure the return of landmarks. A third should start close and maintain continuous visibility as the hand moves farther away. These trials test the distinct behaviors that motivated the prototype.
+
+The next evaluation should record denominators and separate no-prediction trials from wrong-label trials. Initial acquisition success within a fixed interval and time to reacquire after occlusion would establish whether YOLO improves localization. The fraction of frames with usable landmarks during a gesture would help quantify whether the ROI sustains tracking. Pairing those with end-to-end recognition and inference-call rates would show whether the added computation improves the interaction under each distance condition.
+
+An interpretable run log would identify which search branch produced landmarks for each sampled frame. A successful region check can be counted separately from a successful full-frame check or a successful YOLO-assisted check. When YOLO returns a box but MediaPipe still fails, that is a proposal without landmark recovery. Logging that event prevents a higher detector call count or a more frequently drawn box from being mistaken for better tracking. A fixed recording replay would give each condition the same images and hand motion. Live trials would then test whether the processing differences change the response a user actually sees.
+
+For computation, the average calls per 100 frames should be paired with the distribution of frame times. A run with brief, expensive reacquisition can be satisfactory if it preserves steady tracking once the hand is found. Sustained slow processing can reduce the number of trajectory samples and change the recognition outcome itself. Reporting the median and a high percentile of frame time, along with call counts and the hardware and inference provider, would make the trade-off reproducible.
+
+\section{Conclusion}
+A webcam can keep tracking a hand at a range where it struggles to find it from scratch. Our prototype addresses that problem with a YOLO proposal after a MediaPipe miss and a crop that follows recent landmarks. With both features enabled, the 300 cm mean improved from 4 to 60 percent, with gains for all five gestures. The same mode scored 92 percent at 100 cm and 48 percent at 150 cm, against baseline means of 96 and 80 percent. The results support the combined pipeline as a candidate for longer-range interaction in the tested setup. A controlled acquisition and tracking study is needed to determine which parts of the design explain the improvement.
+
+\section*{Data and Reproducibility}
+The two numeric matrices are the CSVs in the project results directory. The current active JSON Lines file contains the reference paths. Values in Table~\ref{tab:matrix} are transcribed from the CSVs, with arithmetic mean and difference columns calculated as described above. No raw video or per-trial logs were available for reanalysis.
+
+\IEEEtriggeratref{4}
+\begin{thebibliography}{00}
+\bibitem{mediapipe}
+F. Zhang \emph{et al.}, \textquotedblleft MediaPipe Hands: On-device real-time hand tracking,\textquotedblright\ arXiv:2006.10214, 2020. [Online]. Available: \url{https://arxiv.org/abs/2006.10214}
+\bibitem{putri}
+R. D. T. Putri, L. Lasmadi, A. Kusumaningrum, R. Nurdin, and Y. Astuti, \textquotedblleft Hand gesture-based human-computer interaction using MediaPipe and OpenCV,\textquotedblright\ \emph{AVITEC}, vol. 7, no. 2, 2025, \href{https://doi.org/10.28989/avitec.v7i2.3132}{doi: 10.28989/avitec.v7i2.3132}.
+\bibitem{li}
+H.-H. Li and C.-C. Hsieh, \textquotedblleft Dynamic hand gesture recognition using MediaPipe and Transformer,\textquotedblright\ \emph{Eng. Proc.}, vol. 108, no. 1, art. 22, 2025, \href{https://doi.org/10.3390/engproc2025108022}{doi: 10.3390/engproc2025108022}.
+\bibitem{yaseen}
+Yaseen, O. J. Kwon, J. Kim, J. Lee, and F. Ullah, \textquotedblleft Evaluation of benchmark datasets and deep learning models with pre-trained weights for vision-based dynamic hand gesture recognition,\textquotedblright\ \emph{Appl. Sci.}, vol. 15, no. 11, art. 6045, 2025, \href{https://doi.org/10.3390/app15116045}{doi: 10.3390/app15116045}.
+\bibitem{andriyanov}
+N. Andriyanov and S. Mikhailova, \textquotedblleft Improving gesture recognition efficiency with MediaPipe and YOLO-Pose,\textquotedblright\ \emph{Int. Arch. Photogramm. Remote Sens. Spatial Inf. Sci.}, vol. XLVIII-2/W9-2025, pp. 13--18, 2025. [Online]. Available: \url{https://doi.org/10.5194/isprs-archives-XLVIII-2-W9-2025-13-2025}
+\bibitem{himamunanto}
+A. R. Himamunanto, S. Rustad, M. A. Soeleman, and G. F. Shidik, \textquotedblleft MPH-YOLO method for isolating the controller hand amidst multiple hands in digital interaction environments,\textquotedblright\ \emph{Edelweiss Appl. Sci. Technol.}, vol. 9, no. 7, pp. 665--675, 2025. [Online]. Available: \url{https://doi.org/10.55214/25768484.v9i7.8707}
+\bibitem{moryossef}
+A. Moryossef, \textquotedblleft Optimizing hand region detection in MediaPipe Holistic full-body pose estimation to improve accuracy and avoid downstream errors,\textquotedblright\ arXiv:2405.03545, 2024. [Online]. Available: \url{https://arxiv.org/abs/2405.03545}
+\bibitem{pdollar}
+R.-D. Vatavu, L. Anthony, and J. O. Wobbrock, \textquotedblleft Gestures as point clouds: A \$P recognizer for user interface prototypes,\textquotedblright\ in \emph{Proc. 14th ACM Int. Conf. Multimodal Interaction}, 2012, pp. 273--280, \href{https://doi.org/10.1145/2388676.2388732}{doi: 10.1145/2388676.2388732}.
+\end{thebibliography}
+\end{document}

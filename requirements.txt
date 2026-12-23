@@ -1,0 +1,8 @@
+# Use Python 3.10–3.12 with the MediaPipe Solutions API.
+mediapipe==0.10.21
+opencv-contrib-python==4.11.0.86
+dollarpy==0.1.1
+websockets>=13,<17
+bleak>=0.22,<3
+matplotlib>=3.8,<4
+ultralytics>=8.3,<9

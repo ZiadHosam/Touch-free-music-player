@@ -29,6 +29,23 @@ REGISTERED_USERS = {
             "name": "Ziad",
             "context": "chill"
         },
+
+    # Replace these example BLE names with the exact advertised names of their phones.
+    "omar phone": {
+        "user_id": "1004",
+        "name": "Omar",
+        "context": "focus"
+    },
+    "moaz phone": {
+        "user_id": "1005",
+        "name": "Moaz",
+        "context": "workout"
+    },
+    "moamen phone": {
+        "user_id": "1006",
+        "name": "Moamen",
+        "context": "chill"
+    },
 }
 
 SCAN_DURATION = 10

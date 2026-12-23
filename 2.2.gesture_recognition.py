@@ -1,13 +1,35 @@
+import argparse
+
+
+def positive_int(value):
+    number = int(value)
+    if number <= 0:
+        raise argparse.ArgumentTypeError("must be greater than zero")
+    return number
+
+
+parser = argparse.ArgumentParser()
+parser.add_argument("--evaluate", action="store_true", help="Run guided distance trials")
+parser.add_argument("--distances", nargs="+", type=positive_int, default=[200, 300, 450],
+                    help="Measured hand-to-camera distances in cm")
+parser.add_argument("--trials", type=positive_int, default=5,
+                    help="Trials per gesture at each distance")
+parser.add_argument("--output-dir", default="evaluation_results")
+args = parser.parse_args()
+if args.evaluate and len(set(args.distances)) != len(args.distances):
+    parser.error("--distances must contain distinct values")
 
 import cv2
 import mediapipe as mp
 import time
 import json
-import os
 import math
 
-from dollarpy import Recognizer, Template, Point
+from dollarpy import Template, Point
 from websockets.sync.client import connect
+from gesture_evaluation import GestureEvaluation
+from gesture_matching import recognize_gesture
+from gesture_template_store import append_template_record, load_template_records
 
 
 # Initialize MediaPipe Hands
@@ -22,71 +44,26 @@ hands = mp_hands.Hands(
 )
 
 
-# Store gesture templates in JSON file
-TEMPLATE_FILE = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)),
-    "gesture_templates.json"
-)
-
-
-def save_templates(templates):
-
-    data = []
-
-    for template in templates:
-
-        points_data = []
-
-        for p in template:
-            points_data.append({
-                "x": p.x,
-                "y": p.y,
-                "stroke_id": p.stroke_id
-            })
-
-        data.append({
-            "name": template.name,
-            "points": points_data
-        })
-
-    with open(TEMPLATE_FILE, "w", encoding="utf-8") as file:
-        json.dump(data, file, indent=4)
-
-    print("Templates saved successfully!")
+def save_template(template):
+    append_template_record({
+        "name": template.name,
+        "points": [
+            {"x": point.x, "y": point.y, "stroke_id": point.stroke_id}
+            for point in template
+        ],
+    })
 
 
 def load_templates():
-
-    if not os.path.exists(TEMPLATE_FILE):
-        print("No saved templates found. Record your gestures.")
-        return []
-
-    try:
-        with open(TEMPLATE_FILE, "r", encoding="utf-8") as file:
-            data = json.load(file)
-
-        loaded_templates = []
-
-        for item in data:
-
-            points = []
-
-            for p in item["points"]:
-                points.append(
-                    Point(p["x"], p["y"], p["stroke_id"])
-                )
-
-            loaded_templates.append(
-                Template(item["name"], points)
-            )
-
-        print("Loaded", len(loaded_templates), "templates!")
-
-        return loaded_templates
-
-    except (json.JSONDecodeError, KeyError, OSError, TypeError, ValueError) as error:
-        print("Could not load templates:", error)
-        return []
+    templates = []
+    for item in load_template_records():
+        try:
+            points = [Point(p["x"], p["y"], p["stroke_id"]) for p in item["points"]]
+            templates.append(Template(item["name"], points))
+        except (KeyError, TypeError, ValueError) as error:
+            print("Skipping invalid gesture template:", error)
+    print(f"Loaded {len(templates)} templates.")
+    return templates
 
 
 # Load saved templates
@@ -104,19 +81,23 @@ GESTURE_ACTIONS = {
 
 
 # Connect to WebSocket server
-try:
-
-    websocket = connect("ws://localhost:8765")
-    print("Connected to WebSocket server!")
-
-except OSError as error:
-
-    print("Could not connect to WebSocket server.")
-    print("Start websocket_server.py first.")
-    print(error)
-
-    hands.close()
-    raise SystemExit
+evaluation = None
+websocket = None
+if args.evaluate:
+    missing = GESTURE_ACTIONS.keys() - {template.name for template in templates}
+    if missing:
+        hands.close()
+        raise SystemExit("Record templates first for: " + ", ".join(sorted(missing)))
+    evaluation = GestureEvaluation(args.distances, GESTURE_ACTIONS, args.trials)
+else:
+    try:
+        websocket = connect("ws://localhost:8765")
+        print("Connected to WebSocket server!")
+    except OSError as error:
+        print("Could not connect to WebSocket server. Start websocket_server.py first.")
+        print(error)
+        hands.close()
+        raise SystemExit(1)
 
 
 # Send recognized gesture to website
@@ -139,6 +120,7 @@ def send_gesture(action, score):
 # Manual recording variables
 recording = False
 recording_label = ""
+manual_test_result = ""
 points = []
 start_time = 0
 
@@ -146,6 +128,7 @@ RECORD_DURATION = 1.5
 
 
 # Automatic recognition variables
+auto_recognition_enabled = True
 auto_recording = False
 auto_points = []
 
@@ -171,10 +154,14 @@ print("U = Record Swipe Up")
 print("D = Record Swipe Down")
 print("C = Record Circle")
 print("T = Manual test")
+print("A = Toggle automatic recognition")
 print("Q = Quit")
 
 print("\nAutomatic recognition is enabled!")
 print("Perform a gesture after recording your templates.")
+if evaluation:
+    print("Measure from the camera lens to your hand and hold that depth during each gesture.")
+    print(evaluation.prompt)
 
 
 try:
@@ -193,6 +180,10 @@ try:
 
         # Detect hand
         results = hands.process(rgb)
+
+        auto_detection_active = (
+            evaluation.started is not None if evaluation else auto_recognition_enabled
+        ) and not recording
 
         if results.multi_hand_landmarks:
 
@@ -220,7 +211,7 @@ try:
                     points.append(current_point)
 
                 # Automatic gesture detection
-                else:
+                elif auto_detection_active:
 
                     current_time = time.time()
 
@@ -257,11 +248,19 @@ try:
                             auto_points.append(current_point)
                             last_auto_sample_time = current_time
 
-                previous_tip = current_point
+                previous_tip = current_point if auto_detection_active else None
 
         else:
 
             previous_tip = None
+
+        if evaluation and evaluation.started is not None:
+            evaluation.hand_seen |= bool(results.multi_hand_landmarks)
+            if time.monotonic() - evaluation.started >= 5:
+                evaluation.finish(time.monotonic())
+                auto_recording = False
+                auto_points = []
+                previous_tip = None
 
         # Display manual recording status
         if recording:
@@ -287,8 +286,7 @@ try:
 
                         if len(templates) > 0:
 
-                            recognizer = Recognizer(templates)
-                            result = recognizer.recognize(points)
+                            result = recognize_gesture(points, templates)
 
                             gesture_name = result[0]
                             score = float(result[1])
@@ -297,6 +295,7 @@ try:
                             print("Similarity Score:", score)
 
                             action = GESTURE_ACTIONS.get(gesture_name)
+                            manual_test_result = f"Test result: {gesture_name or 'No gesture recognized'}"
 
                             if action:
                                 send_gesture(action, score)
@@ -311,23 +310,30 @@ try:
                             points.copy()
                         )
 
-                        templates.append(template)
-                        save_templates(templates)
-
-                        print(
-                            recording_label,
-                            "template saved!",
-                            "Points:",
-                            len(points)
-                        )
+                        try:
+                            save_template(template)
+                        except (OSError, ValueError) as error:
+                            print("Could not save template:", error)
+                        else:
+                            templates.append(template)
+                            saved_windows = sum(
+                                item.name == recording_label for item in templates
+                            )
+                            print(
+                                recording_label, "template saved!",
+                                "Points:", len(points),
+                                "| Recording windows:", saved_windows
+                            )
 
                 else:
                     print("Not enough points detected. Try again.")
+                    if recording_label == "TEST":
+                        manual_test_result = "Test result: Not enough points"
 
                 points = []
 
         # Finish automatic gesture when hand movement stops
-        if auto_recording and not recording:
+        if auto_recording and auto_detection_active:
 
             if time.time() - last_movement_time >= AUTO_IDLE_TIME:
 
@@ -346,8 +352,7 @@ try:
                     # Ignore very small movements
                     if gesture_range >= MIN_GESTURE_RANGE:
 
-                        recognizer = Recognizer(templates)
-                        result = recognizer.recognize(auto_points)
+                        result = recognize_gesture(auto_points, templates)
 
                         gesture_name = result[0]
                         score = float(result[1])
@@ -357,14 +362,23 @@ try:
 
                         action = GESTURE_ACTIONS.get(gesture_name)
 
-                        if action:
+                        if evaluation:
+                            if action:
+                                evaluation.finish(time.monotonic(), gesture_name, score)
+                            else:
+                                evaluation.rejection = "unmapped_gesture"
+                        elif action:
                             send_gesture(action, score)
 
                     else:
                         print("Small movement ignored.")
+                        if evaluation:
+                            evaluation.rejection = "small_movement"
 
                 elif len(templates) == 0:
                     print("Record gesture templates first!")
+                elif evaluation:
+                    evaluation.rejection = "too_few_points"
 
                 auto_points = []
                 previous_tip = None
@@ -372,10 +386,11 @@ try:
         # Display automatic recognition status
         cv2.putText(
             frame,
-            "Automatic Recognition: ON",
+            (evaluation.prompt if evaluation else
+             f"Automatic Recognition: {'ON' if auto_recognition_enabled else 'OFF'}"),
             (20, 40),
             cv2.FONT_HERSHEY_SIMPLEX,
-            0.7,
+            0.55,
             (0, 255, 255),
             2
         )
@@ -383,7 +398,8 @@ try:
         # Display controls
         cv2.putText(
             frame,
-            "L: Left | R: Right | U: Up | D: Down | C: Circle | T: Test | Q: Quit",
+            (f"{evaluation.latest} | Q: Quit and save" if evaluation else
+             "L/R/U/D/C: Record | T: Test | A: Toggle auto | Q: Quit"),
             (20, frame.shape[0] - 20),
             cv2.FONT_HERSHEY_SIMPLEX,
             0.6,
@@ -391,9 +407,25 @@ try:
             2
         )
 
+        if manual_test_result:
+            cv2.putText(
+                frame, manual_test_result, (20, frame.shape[0] - 50),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 255), 2
+            )
+
         cv2.imshow("Gesture Recognition", frame)
 
         key = cv2.waitKey(1) & 0xFF
+
+        if evaluation:
+            if key == ord('q') or evaluation.done:
+                break
+            if key == ord(' ') and evaluation.started is None:
+                previous_tip = None
+                last_auto_sample_time = 0
+                evaluation.start(time.monotonic())
+                print(evaluation.prompt, flush=True)
+            continue
 
         # Clear automatic movement before manual recording/testing
         if key in [
@@ -406,7 +438,15 @@ try:
             previous_tip = None
 
         # Record Swipe Left
-        if key == ord('l') and not recording:
+        if key == ord('a'):
+            auto_recognition_enabled = not auto_recognition_enabled
+            auto_recording = False
+            auto_points = []
+            previous_tip = None
+            last_auto_sample_time = 0
+            print(f"Automatic recognition: {'ON' if auto_recognition_enabled else 'OFF'}")
+
+        elif key == ord('l') and not recording:
 
             recording = True
             recording_label = "Swipe Left"
@@ -466,6 +506,7 @@ try:
 
                 recording = True
                 recording_label = "TEST"
+                manual_test_result = ""
                 points = []
                 start_time = time.time()
 
@@ -481,7 +522,9 @@ finally:
     cap.release()
     hands.close()
     cv2.destroyAllWindows()
-    websocket.close()
-
-    print("WebSocket disconnected.")
+    if websocket is not None:
+        websocket.close()
+        print("WebSocket disconnected.")
+    if evaluation:
+        evaluation.save(args.output_dir)
     print("Program closed.")

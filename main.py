@@ -1,4 +1,3 @@
-
 import subprocess
 import sys
 import time
@@ -42,16 +41,12 @@ try:
 
     processes.append(bluetooth)
 
-    # 4. Start gesture recognition
-    print("\nStarting gesture recognition...")
+    # 4. Gaze tracker waits in the background; it opens the camera only when asked.
+    print("\nStarting gaze tracker...")
+    processes.append(subprocess.Popen(
+        [sys.executable, str(BASE_DIR / "gaze_tracker.py")], cwd=BASE_DIR))
 
-    gestures = subprocess.Popen(
-        [sys.executable, str(BASE_DIR / "2.2.gesture_recognition.py")],
-        cwd=BASE_DIR
-    )
-
-    processes.append(gestures)
-
+    # Other camera modules are started from the Dev panel.
     print("\nAll components started!")
     print("Press CTRL+C to stop the application.")
 

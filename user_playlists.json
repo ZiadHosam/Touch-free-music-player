@@ -1,0 +1,112 @@
+{
+    "users": {
+        "1001": {
+            "name": "Mohamed",
+            "context": "focus",
+            "songs": [
+                [
+                    "Weightless",
+                    "Marconi Union",
+                    "🌙",
+                    "#1f3a5f"
+                ],
+                [
+                    "Experience",
+                    "Ludovico Einaudi",
+                    "🎹",
+                    "#3b2f5e"
+                ]
+            ]
+        },
+        "1002": {
+            "name": "Mohsen",
+            "context": "workout",
+            "songs": [
+                [
+                    "Blinding Lights",
+                    "The Weeknd",
+                    "🔥",
+                    "#8a1c1c"
+                ],
+                [
+                    "Stronger",
+                    "Kanye West",
+                    "⚡",
+                    "#7a5a10"
+                ]
+            ]
+        },
+        "1003": {
+            "name": "Ziad",
+            "context": "chill",
+            "songs": [
+                [
+                    "Sunset Lover",
+                    "Petit Biscuit",
+                    "🌅",
+                    "#a0522d"
+                ],
+                [
+                    "Instant Crush",
+                    "Daft Punk",
+                    "🎧",
+                    "#24506b"
+                ]
+            ]
+        },
+        "1004": {
+            "name": "Omar",
+            "context": "focus",
+            "songs": [
+                [
+                    "A Moment Apart",
+                    "ODESZA",
+                    "🌄",
+                    "#315b72"
+                ],
+                [
+                    "Sun Models",
+                    "ODESZA",
+                    "☀️",
+                    "#8a6b35"
+                ]
+            ]
+        },
+        "1005": {
+            "name": "Moaz",
+            "context": "workout",
+            "songs": [
+                [
+                    "Believer",
+                    "Imagine Dragons",
+                    "⚡",
+                    "#75412d"
+                ],
+                [
+                    "The Nights",
+                    "Avicii",
+                    "🌟",
+                    "#315b82"
+                ]
+            ]
+        },
+        "1006": {
+            "name": "Moamen",
+            "context": "chill",
+            "songs": [
+                [
+                    "Perfect",
+                    "Ed Sheeran",
+                    "🎸",
+                    "#75465b"
+                ],
+                [
+                    "Yellow",
+                    "Coldplay",
+                    "💛",
+                    "#8a7830"
+                ]
+            ]
+        }
+    }
+}

@@ -493,5 +493,195 @@
                 "samples_count": 2
             }
         ]
+    },
+    {
+        "scan_time": "2026-12-22T21:06:34.880565+02:00",
+        "nearest_user": null,
+        "detected_users": []
+    },
+    {
+        "scan_time": "2026-12-22T21:11:25.627521+02:00",
+        "nearest_user": null,
+        "detected_users": []
+    },
+    {
+        "scan_time": "2026-12-22T21:13:34.925301+02:00",
+        "nearest_user": null,
+        "detected_users": []
+    },
+    {
+        "scan_time": "2026-12-22T21:20:36.512666+02:00",
+        "nearest_user": null,
+        "detected_users": []
+    },
+    {
+        "scan_time": "2026-12-22T21:21:22.869396+02:00",
+        "nearest_user": null,
+        "detected_users": []
+    },
+    {
+        "scan_time": "2026-12-22T21:44:38.923587+02:00",
+        "nearest_user": null,
+        "detected_users": []
+    },
+    {
+        "scan_time": "2026-12-22T21:56:22.782782+02:00",
+        "nearest_user": null,
+        "detected_users": []
+    },
+    {
+        "scan_time": "2026-12-22T22:14:17.753233+02:00",
+        "nearest_user": null,
+        "detected_users": []
+    },
+    {
+        "scan_time": "2026-12-22T22:15:34.000826+02:00",
+        "nearest_user": null,
+        "detected_users": []
+    },
+    {
+        "scan_time": "2026-12-22T22:42:54.004178+02:00",
+        "nearest_user": null,
+        "detected_users": []
+    },
+    {
+        "scan_time": "2026-12-22T22:53:01.922687+02:00",
+        "nearest_user": null,
+        "detected_users": []
+    },
+    {
+        "scan_time": "2026-12-22T23:37:58.955882+02:00",
+        "nearest_user": null,
+        "detected_users": []
+    },
+    {
+        "scan_time": "2026-12-22T23:40:58.454321+02:00",
+        "nearest_user": null,
+        "detected_users": []
+    },
+    {
+        "scan_time": "2026-12-22T23:41:38.225425+02:00",
+        "nearest_user": null,
+        "detected_users": []
+    },
+    {
+        "scan_time": "2026-12-22T23:42:41.417071+02:00",
+        "nearest_user": null,
+        "detected_users": []
+    },
+    {
+        "scan_time": "2026-12-22T23:43:12.782077+02:00",
+        "nearest_user": null,
+        "detected_users": []
+    },
+    {
+        "scan_time": "2026-12-22T23:45:02.308109+02:00",
+        "nearest_user": null,
+        "detected_users": []
+    },
+    {
+        "scan_time": "2026-12-23T00:03:25.429189+02:00",
+        "nearest_user": null,
+        "detected_users": []
+    },
+    {
+        "scan_time": "2026-12-23T00:04:23.323885+02:00",
+        "nearest_user": null,
+        "detected_users": []
+    },
+    {
+        "scan_time": "2026-12-23T00:09:51.203420+02:00",
+        "nearest_user": null,
+        "detected_users": []
+    },
+    {
+        "scan_time": "2026-12-23T00:11:13.994430+02:00",
+        "nearest_user": null,
+        "detected_users": []
+    },
+    {
+        "scan_time": "2026-12-23T00:27:31.758413+02:00",
+        "nearest_user": null,
+        "detected_users": []
+    },
+    {
+        "scan_time": "2026-12-23T01:27:37.449507+02:00",
+        "nearest_user": null,
+        "detected_users": []
+    },
+    {
+        "scan_time": "2026-12-23T01:30:28.741653+02:00",
+        "nearest_user": null,
+        "detected_users": []
+    },
+    {
+        "scan_time": "2026-12-23T01:32:16.785652+02:00",
+        "nearest_user": null,
+        "detected_users": []
+    },
+    {
+        "scan_time": "2026-12-23T01:34:10.354987+02:00",
+        "nearest_user": null,
+        "detected_users": []
+    },
+    {
+        "scan_time": "2026-12-23T01:35:20.536533+02:00",
+        "nearest_user": null,
+        "detected_users": []
+    },
+    {
+        "scan_time": "2026-12-23T01:42:48.391618+02:00",
+        "nearest_user": null,
+        "detected_users": []
+    },
+    {
+        "scan_time": "2026-12-23T01:44:08.193176+02:00",
+        "nearest_user": null,
+        "detected_users": []
+    },
+    {
+        "scan_time": "2026-12-23T01:47:26.648734+02:00",
+        "nearest_user": null,
+        "detected_users": []
+    },
+    {
+        "scan_time": "2026-12-23T01:52:04.789674+02:00",
+        "nearest_user": null,
+        "detected_users": []
+    },
+    {
+        "scan_time": "2026-12-23T01:53:08.370453+02:00",
+        "nearest_user": null,
+        "detected_users": []
+    },
+    {
+        "scan_time": "2026-12-23T01:56:26.959994+02:00",
+        "nearest_user": null,
+        "detected_users": []
+    },
+    {
+        "scan_time": "2026-12-23T01:58:35.385926+02:00",
+        "nearest_user": null,
+        "detected_users": []
+    },
+    {
+        "scan_time": "2026-12-23T02:18:21.561818+02:00",
+        "nearest_user": null,
+        "detected_users": []
+    },
+    {
+        "scan_time": "2026-12-23T02:19:32.545842+02:00",
+        "nearest_user": null,
+        "detected_users": []
+    },
+    {
+        "scan_time": "2026-12-23T04:02:07.461837+02:00",
+        "nearest_user": null,
+        "detected_users": []
+    },
+    {
+        "scan_time": "2026-12-23T04:12:34.573478+02:00",
+        "nearest_user": null,
+        "detected_users": []
     }
 ]
