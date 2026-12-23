@@ -1,34 +1,79 @@
-# Touch-free-music-player
+# Touch-Free Music Player
 
-The app loads existing recordings from `gesture_templates.json`. New recordings
-are appended to `gesture_templates.jsonl`, one recording per line. Keep both
-files when backing up your templates.
+A web music player controlled without touching it: hand gestures, head movement, gaze, facial expression and Face ID.
 
-## Run the web app
+## Features
+
+| Feature | What it does | Main files |
+|---|---|---|
+| Face ID | Register and sign in; each user has their own playlist and gesture history | `face_auth.py`, `extras.py` |
+| YOLO detection and tracking | Detects glasses and uses head movement to navigate | `glasses_control.py`, `best.pt` |
+| $1 gesture recognition (skeleton) | Recognizes hand gestures from MediaPipe landmarks | `2.2.gesture_recognition.py` |
+| $1 gesture recognition (YOLO-assisted) | Uses YOLO to help locate the hand before recognition | `2.4.gesture_recognition_yolo.py`, `hand_yolov8n.onnx` |
+| Emotion adaptive interface | Changes colour, message and music mood with your expression | `emotion_feedback.py` |
+| Gaze heatmap and adaptive interface | Tracks where you look and adapts the page | `gaze_tracker.py`, `gaze.js` |
+| Bluetooth identification | Recognizes a user's nearby phone | `bluetooth_scanner.py` |
+
+## Requirements
+
+- Python 3.10 to 3.12
+- A webcam
+- Chrome or Edge
+- Bluetooth (optional)
+
+## Setup
 
 ```sh
-.venv/bin/python main.py
+git clone <repository-url>
+cd <repository-folder>
+python -m venv .venv
 ```
 
-Then open the Dev panel: each requirement has its own button. Only one camera
-module runs at a time. Press Ctrl+C to stop the app.
-
-## Measure gesture accuracy by distance
-
-Record templates for all five gestures before testing. Use the same templates,
-camera position, and lighting throughout the evaluation.
+Activate the environment:
 
 ```sh
-python3 2.2.gesture_recognition.py --evaluate --distances 30 60 90 --trials 5
+# Windows
+.venv\Scripts\activate
+
+# macOS / Linux
+source .venv/bin/activate
 ```
 
-For each prompt, measure from the camera lens to your hand, hold that depth,
-press Space in the camera window, and perform the displayed gesture once.
-Each trial has five seconds to produce a prediction. Press Q to quit and save
-completed trials. Evaluation mode can run directly without the music player.
+Install the packages:
 
-Each evaluation saves one timestamped accuracy matrix CSV to
-`evaluation_results/` by default. Rows are gestures and columns are distances.
-Values are percentages based on completed trials, including wrong predictions,
-missed detections, and rejected movements. A combination with no completed
-trials is written as zero.
+```sh
+pip install -r requirements.txt
+```
+
+## Run
+
+```sh
+python main.py
+```
+
+This starts the local server, the gaze tracker and the Bluetooth scanner, and opens the web app. Press `Ctrl+C` to stop.
+
+1. On the first screen, sign in with Face ID. New users pick their name (or **+ New user**) and register.
+2. Open the **Dev panel** to start each feature.
+
+Only one camera feature runs at a time.
+
+## Evaluate gesture accuracy
+
+Record templates for all five gestures first, then run:
+
+```sh
+python 2.2.gesture_recognition.py --evaluate --distances 100 150 300 --trials 5
+```
+
+Use `2.4.gesture_recognition_yolo.py` to test the YOLO-assisted version. Each run saves an accuracy table (%) to `evaluation_results/`. Add `--output-dir <folder>` to keep users or recognizers apart.
+
+## Gesture templates
+
+Existing recordings are in `gesture_templates.json`. New ones are added to `gesture_templates.jsonl`. Back up both.
+
+## Limitations and privacy
+
+- Face ID compares facial landmark geometry. It is a course demo, not secure authentication.
+- Face data, history and playlists are stored locally in JSON files. Do not commit them.
+- The server listens on `localhost` only.
