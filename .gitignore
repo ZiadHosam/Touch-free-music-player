@@ -1,15 +1,9 @@
-# Python virtual environments
-.venv/
-venv/
-env/
-
-# Python cache files
-__pycache__/
-*.py[cod]
-
-# Editor files
-.vscode/
-.idea/
-
 # Temporary files
 *.log
+
+# Personal data and experiment results
+face_profiles.json
+gesture_history.json
+user_playlists.json
+bluetooth_users.json
+results/
